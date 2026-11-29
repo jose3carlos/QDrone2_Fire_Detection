@@ -243,10 +243,18 @@ durante MISSION, RETURN_HOME y el aterrizaje (~105 s cada uno). **DONE sin alert
   con el retardo real de actitud.
 - **Tiempo:** de START a DONE dura un 27 % menos que la misión PID.
 - **Apilado:** se apilaron 12.7 s y la Δz bajó a 0.70 m (mínimo de diseño 0.8 m) porque el respondedor se hundió
-  hasta 0.185 m por el downwash. Falta medir la fuerza real del downwash (el modelo usa un valor supuesto) antes de
-  confiar en vuelos apilados.
+  hasta 0.185 m por el downwash, que resultó ~2.7 veces más fuerte que el supuesto del modelo (ver abajo).
 
-Métricas y figuras en `docs/informe_vuelo_dual_29nov/mpc_0603/`.
+**Downwash medido.** Con el empuje que mandó el MPC del respondedor (registro de la respuesta de los drones)
+se midió la fuerza que tuvo que compensar en las tres pasadas del explorador por encima: **≈ 8.5 N con el
+explorador justo encima y Δz ≈ 0.83 m (60 % de su peso)**, con picos de 14–16 N cuando el empuje llegó a su límite
+de 30 N. El ajuste del modelo de chorro da **F0 = 15.7 N** (`sigma` = 0.25 m), contra los 5.9 N supuestos. Por eso
+el respondedor se hundió: el feedforward cubría solo un tercio. A 0.5 m en horizontal la fuerza baja a ~14 %.
+
+![Downwash medido](informe_vuelo_dual_29nov/mpc_0603/fig_downwash.png)
+
+Métricas y figuras en `docs/informe_vuelo_dual_29nov/mpc_0603/`. Método y límites de la medida en
+`docs/HALLAZGOS_PC_LAB_23NOV.md`.
 
 ## 8. Discusión, limitaciones y trabajo futuro
 

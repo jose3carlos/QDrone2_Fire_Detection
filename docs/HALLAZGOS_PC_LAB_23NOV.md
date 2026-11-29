@@ -333,3 +333,41 @@ Binario `3ca89ed2…` en los dos drones, modo misión, baterías al 100 % (16.40
 - **La Δz mínima fue 0.70 m**, debajo de `dz_min` = 0.8 m: el respondedor bajó hasta **0.185 m** por el downwash, más que con el PID en PID Backup (0.129 m) y más que el criterio de 0.10 m de la Etapa 9c.
 - El feedforward de downwash usa `F0` = 5.9 N, que es un **supuesto**; con este vuelo se puede medir el valor real.
 - Mientras tanto conviene subir `z_E`, o que la tierra exija más Δz, antes de más vuelos apilados.
+
+### 29-nov: downwash real medido con `vuelo_060324`
+
+**Método.**
+- El registro de la respuesta del dron 2 (`mision_mpc_0603/…RespuestaMPC.mat`, 50 Hz) trae el empuje `T` que mandó su MPC al estabilizador, y su roll/pitch.
+- Con la caja negra se alinea por el tiempo del modelo y se calcula, cuadro por cuadro: **F = T·cos(roll)·cos(pitch) − m·a_z − base**.
+  - m = 1.407 kg, la masa efectiva identificada.
+  - a_z = derivada de vz suavizada a 0.2 s.
+  - base = mediana local (±8 s) de T·cos − m·a_z con el explorador a más de 1 m en horizontal. Así se quita la deriva lenta por la caída de la batería.
+- Solo se usan muestras con el MPC aplicado (`mpc_status` = 0) y el respondedor en vuelo: 101 s.
+- Ruido de la medida sin el otro encima (horizontal > 1.2 m): media 0.01 N, desviación 0.53 N.
+
+**Resultados.** Tres pasadas del explorador sobre el respondedor:
+
+| Pasada (t del modelo) | duración | dist. horizontal mín. | Δz | fuerza media / máx. | empuje máx. de R | R se hundió |
+|---|---|---|---|---|---|---|
+| 66.9–70.6 s | 3.7 s | 0.05 m | 0.75–0.85 m | 4.5 / 9.0 N | 23.8 N | 0.056 m |
+| 125.5–128.8 s | 3.3 s | 0.00 m | 0.81–0.95 m | 8.8 / 16.2 N | **30.0 N (saturado 0.46 s)** | 0.150 m |
+| 129.9–134.5 s | 4.6 s | 0.13 m | 0.70–0.94 m | 4.8 / 14.2 N | 28.7 N | 0.149 m |
+
+- Con el explorador prácticamente encima (horizontal < 0.2 m, Δz ≈ 0.83 m): **8.5 N en promedio**, unos 60 % del peso del respondedor.
+- Ajuste por mínimos cuadrados del modelo de `qd2_downwash` sobre 845 muestras con horizontal < 0.8 m: **F0 = 15.7 N** con el `sigma` del modelo (0.25 m), contra el **supuesto de 5.9 N** (2.7 veces menos). Con `sigma` libre: F0 = 17.7 N, `sigma` = 0.20 m, R² = 0.75, rms 2.1 N.
+- En el punto de diseño (horizontal 0, Δz = 0.8 m) el modelo actual da 3.3 N y el ajustado **9.8 N (71 % del peso)**.
+- Por qué se hundió el respondedor:
+  - el feedforward del MPC solo cubría ~1/3 de la fuerza; el observador de z tenía que hacer el resto y llega tarde;
+  - en la segunda pasada el empuje tocó el límite de `T_max` = 30 N.
+- Los picos de 14–16 N (segunda y tercera pasada) duran ~1 s y superan lo que predice el modelo con esa geometría; coinciden con la saturación y con el respondedor hundiéndose.
+- Figura: `docs/informe_vuelo_dual_29nov/mpc_0603/fig_downwash.png`.
+
+**Límites de la medida.**
+- `T` es el empuje comandado: la fuerza "medida" es la que el respondedor tuvo que compensar. Incluye la pérdida de eficiencia de sus hélices al tragar el chorro, no solo el empuje aerodinámico hacia abajo.
+- Solo se cubrió Δz entre 0.70 y 0.95 m: la dependencia con Δz (`dz_on`, `l_dec`) no se puede identificar con este vuelo, y F0 vale cerca de ese rango.
+- El ancho del chorro (`sigma` ≈ 0.20–0.25 m) sí queda bien medido: a 0.5 m en horizontal la fuerza baja a ~14 % (≈ 1.3 N).
+
+**Qué implica.**
+1. Apilarse justo encima cuesta ~10 N de los ~16 N de margen de empuje del respondedor (30 N de `T_max` menos 13.8 N de hover). Con Δz < 0.8 m o batería baja llega a saturar.
+2. Con `p.dw.F0` ≈ 15.7 N el feedforward cubriría casi toda la fuerza y el respondedor se hundiría mucho menos. Requiere recompilar el binario del dron y volver a correr las pruebas, porque la planta de simulación usa el mismo modelo.
+3. Mover el explorador ~0.5 m en horizontal al pasar sobre el respondedor quita casi todo el downwash (factor 0.14). Subir Δz de 0.8 a 1.0 m solo lo baja ~10 % según la forma del modelo, y eso no está verificado.
