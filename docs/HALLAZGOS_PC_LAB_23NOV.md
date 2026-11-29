@@ -371,3 +371,14 @@ Binario `3ca89ed2…` en los dos drones, modo misión, baterías al 100 % (16.40
 1. Apilarse justo encima cuesta ~10 N de los ~16 N de margen de empuje del respondedor (30 N de `T_max` menos 13.8 N de hover). Con Δz < 0.8 m o batería baja llega a saturar.
 2. Con `p.dw.F0` ≈ 15.7 N el feedforward cubriría casi toda la fuerza y el respondedor se hundiría mucho menos. Requiere recompilar el binario del dron y volver a correr las pruebas, porque la planta de simulación usa el mismo modelo.
 3. Mover el explorador ~0.5 m en horizontal al pasar sobre el respondedor quita casi todo el downwash (factor 0.14). Subir Δz de 0.8 a 1.0 m solo lo baja ~10 % según la forma del modelo, y eso no está verificado.
+
+### 29-nov: un solo lanzador dual para PID y MPC
+
+`laboratorio\INICIAR_DUAL.bat` corre `iniciar_lab.ps1 -Modo dual -Elegir`. Lo primero que pregunta es la versión: **1) PID** o **2) MPC**. Con solo Enter se usa la última volada (`version_control` de `estacion_dual.json`). Lo elegido manda: si `version_control` no coincide, se cambia solo (clase `Config` de la estación) sin volver a preguntar; con `-Revisar` no se cambia nada.
+
+Se quitó `INICIAR_DUAL_MPC.bat`. En el escritorio quedó un solo acceso directo, "QDrone - Iniciar dual (PID o MPC)", que reemplaza a "Iniciar dual PID" e "Iniciar dual MPC".
+
+Probado con `-Revisar` en la PC del lab:
+- opción MPC (la por omisión, porque la última fue MPC) → tierra `_MPC` y binario `QD2_DroneStack_MPC` en los dos drones;
+- `-Modo dual` con la config en MPC → avisa y propone volver a PID, con el binario PID del Equipo2;
+- en los dos casos `estacion_dual.json` quedó idéntico.

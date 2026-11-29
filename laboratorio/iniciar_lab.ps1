@@ -1,5 +1,5 @@
 # Lanzador de la PC del laboratorio (Windows PowerShell 5.1). Lo abren INICIAR_EXPLORADOR.bat,
-# INICIAR_DUAL.bat, INICIAR_DUAL_MPC.bat, DETENER_DRON.bat y DETENER_DUAL.bat. Hace, en orden y preguntando antes de lo que mueve hardware:
+# INICIAR_DUAL.bat (pregunta PID o MPC, -Elegir), DETENER_DRON.bat y DETENER_DUAL.bat. Hace, en orden y preguntando antes de lo que mueve hardware:
 #   1) revisiones (Motive, otros modelos QUARC, QUARC Target Manager, puertos)
 #   2) modelo de tierra: abre MATLAB R2022a y corre laboratorio\iniciar_tierra_lab.m (build + Monitor & Tune)
 #   3) estacion web (web\iniciar_web.bat --fuente simulink) -> abre la UI en el navegador
@@ -10,11 +10,35 @@
 param(
     [ValidateSet('solo', 'dual', 'mpc')][string]$Modo = 'solo',   # mpc = dual con la version MPC (Etapa 9)
     [switch]$Detener,     # solo detiene el stack del dron (quarc_run -q); con -Modo dual, de los drones 1 y 2
-    [switch]$Revisar      # solo revisa y muestra lo que haria; no lanza nada
+    [switch]$Revisar,     # solo revisa y muestra lo que haria; no lanza nada
+    [switch]$Elegir       # dual: pregunta al inicio si se vuela PID o MPC y ajusta version_control sin preguntar
 )
 $ErrorActionPreference = 'Stop'
 $lab = $PSScriptRoot
 $raiz = Split-Path $lab -Parent
+# 29-nov: un solo INICIAR_DUAL.bat para PID y MPC. Con -Elegir (y -Modo dual o mpc) se pregunta la version al
+# inicio; la ultima usada (version_control de estacion_dual.json) es la opcion por omision. Lo elegido manda:
+# version_control se cambia sin volver a preguntar.
+$autoVersion = $false
+if ($Elegir -and -not $Detener -and $Modo -ne 'solo') {
+    $cfgD = Get-Content (Join-Path $raiz 'config\estacion_dual.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $ultima = if ($cfgD.version_control) { ([string]$cfgD.version_control).ToUpper() } else { 'PID' }
+    $def = if ($ultima -eq 'MPC') { '2' } else { '1' }
+    Write-Host ''
+    Write-Host '=== Vuelo DUAL: que version de control vas a volar? ===' -ForegroundColor Cyan
+    Write-Host '  1) PID  - tierra QD2_MissionCtrl_Dual_PID_2D y el binario PID del Equipo2 en los dos drones'
+    Write-Host '  2) MPC  - tierra QD2_MissionCtrl_Dual_MPC y binarios_dron\QD2_DroneStack_MPC (despegar en PID Backup)'
+    if ($Revisar) { $r = $def; Write-Host ('[revisar] se elegiria ' + $def + ' (la ultima usada: ' + $ultima + ')') -ForegroundColor DarkGray }
+    else { $r = Read-Host ('Escribe 1 o 2 y Enter (solo Enter = ' + $def + ', la ultima usada: ' + $ultima + ')') }
+    if ([string]::IsNullOrWhiteSpace($r)) { $r = $def }
+    switch ($r.Trim()) {
+        '1' { $Modo = 'dual' }
+        '2' { $Modo = 'mpc' }
+        default { Write-Host ('Opcion no valida: ' + $r) -ForegroundColor Red; Read-Host 'Enter para salir'; exit 1 }
+    }
+    Write-Host ('Version elegida: ' + $(if ($Modo -eq 'mpc') { 'MPC' } else { 'PID' })) -ForegroundColor Green
+    $autoVersion = $true
+}
 $esDual = ($Modo -eq 'dual' -or $Modo -eq 'mpc')   # mpc tambien es dual: 2 drones y config\estacion_dual.json
 $cfgPath = if ($esDual) { Join-Path $raiz 'config\estacion_dual.json' } else { Join-Path $raiz 'config\estacion.json' }
 $cfg = Get-Content $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -77,7 +101,8 @@ if ($verCfg -ne $verModo) {
     if ($Modo -eq 'solo') {
         Write-Host 'El solo explorador solo existe en PID: pon la version PID en la pestana Mision de config\estacion.json.' -ForegroundColor Red
         if (-not $Revisar) { Read-Host 'Enter para salir'; exit 1 }
-    } elseif (Preguntar ('Cambiar version_control a ' + $verModo + ' en ' + (Split-Path $cfgPath -Leaf) + '?')) {
+    } elseif (($autoVersion -and -not $Revisar) -or (Preguntar ('Cambiar version_control a ' + $verModo + ' en ' + (Split-Path $cfgPath -Leaf) + '?'))) {
+        if ($autoVersion) { Write-Host ('Se cambia version_control a ' + $verModo + ' (lo elegiste al inicio).') }
         # Con la clase Config de la estacion, para no cambiar el formato del archivo (las pruebas lo comparan).
         $py = Join-Path $env:USERPROFILE '.venvs\qd2_web\Scripts\python.exe'
         Push-Location (Join-Path $raiz 'web')
