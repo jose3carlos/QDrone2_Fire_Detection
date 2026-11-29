@@ -5,7 +5,7 @@ Este es el punto de entrada del **sistema nuevo** (rama `Quique`). El `README.md
 **Qué hace.** Dos QDrone 2 rastreados con OptiTrack en una arena de 3 × 3 m con una tubería en N invertida:
 
 - **Explorador (E)**: el de menor x. Recorre la N a 1.5 m con la RealSense D435i mirando hacia abajo. La estación detecta fuegos y tomas con YOLO11n, los geolocaliza y los publica.
-- **Respondedor (R)**: el de mayor x. Vuela a 0.5 m, va a cada anomalía, hace hover 3 s encima y la marca como visitada.
+- **Respondedor (R)**: el de mayor x. Vuela a `mision.z_respondedor` (0.75 m en el dual desde el 29-nov; a 0.5 m no salía del efecto suelo al despegar), va a cada anomalía, hace hover 3 s encima y la marca como visitada.
 - **Versión PID**: el binario original del Equipo2 a bordo; nunca uno encima del otro (distancia horizontal ≥ `d_min_h` = 0.9 m, la vigila el SEPARATION GUARD en tierra).
 - **Versión MPC**: MPC de posición a bordo (`QD2_DroneStack_MPC`); se permite apilarse con Δz ≥ `dz_min` = 0.8 m y compensación de downwash.
 

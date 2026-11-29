@@ -22,7 +22,7 @@
   },
   "mision": {
     "z_explorador": 1.5,
-    "z_respondedor": 1.0,
+    "z_respondedor": 0.75,
     "t_mark": 3.0,
     "d_min_h": 0.9,
     "dz_min": 0.8,
