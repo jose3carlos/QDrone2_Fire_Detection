@@ -291,6 +291,8 @@ Un solo dron recorre la pista con la misión completa (despegue, N a `z_E`, dete
 
 **SEGUIR si:** con MPC la deriva < 0.10 m, z ± 0.05 m, sin FSM 7, y no hay "enlace perdido" falso (alerta 9 sin causa). **NO SEGUIR si:** hay alerta 9 o 10 sin causa, o el hover con MPC es peor que con PID Backup. En ese caso, volar MPC con `MPC Mode` = PID Backup y anotar.
 
+Después de cada vuelo MPC: en `saved_data/QD2_MissionCtrl_Dual_MPC/log_<fecha>_RespuestaMPC.mat` (fila 5 = `mpc_status` del dron 1 y fila 13 = del dron 2: 4 = PID Backup, 0 = MPC) confirmar qué controlador voló.
+
 9b. **Misión MPC sin apilarse:** home de R a ≥ 0.9 m en horizontal de cualquier tramo de la N, y sin anomalías.
 - [ ] DONE sin alertas, los dos en home.
 

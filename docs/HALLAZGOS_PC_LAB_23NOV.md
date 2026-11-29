@@ -230,3 +230,49 @@ Comparación de los tres hovers 9a con MPC (mismo dron, misma consigna):
 Los tres logs de tierra de los hovers 9a (04:08, 04:29 y 04:58) están copiados en `web/datos/vuelos/2026-11-29/hover_9a/`, con un README que explica el formato.
 
 Siguiente: Etapa 9b (misión MPC dual sin apilarse), con baterías cargadas y despegue en PID Backup. La 9c sigue en pausa.
+
+### 29-nov 05:12: misión dual MPC (`vuelo_051253`) — el dron 1 se volteó al despegar
+
+Binario `3ca89ed2…` en los dos drones. Modo misión (Command Source = 0) con el streamer de la cámara en el dron 1. Baterías: 16.48 / 16.35 V en reposo. **El usuario puso MPC Mode en PID Backup para el despegue.**
+
+| t desde START | Dron 1 (explorador) |
+|---|---|
+| 6–7.8 s | rampa y deslizamiento de siempre hacia −x (−0.90 → −1.33 m) |
+| 7.79 s | FSM 4 (TAKEOFF_HEIGHT), z = 0.12 m, 0.43 m deslizado en x y 1.2 m bajo la consigna en z |
+| 7.99 s | pitch +26° (según OptiTrack) con z = 0.09 m |
+| 8.4–9.4 s | oscilación creciente cada ~0.5 s: pitch −29° → +28° → +63° → −57°, roll hasta 68° |
+| 9.81 s | roll 178°: se volteó y cayó en (−0.42, 0.22); pierde rastreo → FSM 7 → alerta 9 |
+
+El dron 2 llegó a FSM 5 a 0.71 m, se apartó y aterrizó con LAND ALL (separación mínima 1.03 m). Misión: Abortado → Aterrizando → Terminado.
+
+**Lo que no se sabe.**
+- No hay dato de qué controlador volaba el dron 1. Con PID Backup el código a bordo no usa el MPC: el MPC calcula en sombra y vuela el PIV.
+- El patrón se parece al del primer vuelo MPC (`vuelo_031346`, con MPC Mode = MPC desde el despegue), pero eso es una inferencia.
+
+Lo que comparten los dos vuelos que terminaron volteados:
+- modo misión;
+- el dron 1 de explorador subiendo a 1.55 m;
+- la cámara transmitiendo desde el dron 1.
+
+Los tres hovers estables (9a) fueron en modo manual a 1.0 m.
+
+Hipótesis abiertas:
+1. Carga en el dron 1 (streamer + MPC en sombra a 50 Hz) que atrasa los lazos a bordo.
+2. El despegue de la misión: deslizamiento y error grande en z al pasar a FSM 4.
+3. Que el switch no estuviera en PID Backup en ese momento (su `InitFcn` lo regresa a MPC en cada arranque).
+
+**Nota sobre la actitud de estos análisis.** `explorer_roll` / `explorer_pitch` (y(61:62) de la telemetría) salen de la Corrected Pose de **OptiTrack**, no de la IMU del dron (`qd2_telemetry_pack`). El "sesgo de ~2°" del apartado de las 04:31 se midió contra OptiTrack. El estimador a bordo usa la actitud del dron y funcionó en vuelo.
+
+**Registro del estado del MPC a bordo (desde el 29-nov 05:30).**
+- La tierra ya recibe de cada dron MPC 8 doubles `[timestamp fsm bateria mpc_status T roll pitch 2]`, pero solo usaba la FSM y la batería.
+- `laboratorio/iniciar_tierra_lab.m`, en modo `mpc`, agrega **en memoria** (el `.slx` no se guarda) un subsistema "Registro respuesta MPC (en memoria)": dos From de `QDrone1_Telemetry` / `QDrone2_Telemetry`, un Mux y un To Host File.
+- Archivo: `saved_data/QD2_MissionCtrl_Dual_MPC/log_<fecha>_RespuestaMPC.mat`. Variable `mpc_resp_data`, 17 filas: tiempo y luego los 8 valores del dron 1 y los 8 del dron 2. Muestreo de 50 Hz (decimación 20).
+- Probado sin guardar: los bloques se agregan una sola vez, el Mux compila 8 + 8 → 16 y el `.slx` no cambia.
+- `mpc_status`: 0 = MPC aplicado; 1 = MPC sin converger, aplicado igual; 2 = entrada inválida → PIV; 3 = MPC inactivo (FSM fuera de 4–6); **4 = PIV elegido (switch en PID Backup)**.
+- `T roll pitch` = lo que salió al estabilizador. Así se sabe qué controlador volaba y qué comandaba.
+
+```matlab
+d = load('log_<fecha>_RespuestaMPC.mat'); M = d.mpc_resp_data;   % 17 x N
+t = M(1,:); fsm1 = M(3,:); mpc1 = M(5,:); T1 = M(6,:); roll1 = M(7,:); pitch1 = M(8,:);
+fsm2 = M(11,:); mpc2 = M(13,:);
+```
