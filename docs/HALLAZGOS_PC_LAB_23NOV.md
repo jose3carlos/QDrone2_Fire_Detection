@@ -227,4 +227,6 @@ Comparación de los tres hovers 9a con MPC (mismo dron, misma consigna):
 | `8a426671…` (+ observador xy) | ~0.13 m | ~0.01 m |
 | **`3ca89ed2…` (+ sesgo de actitud)** | **0.030 m** | **0.007 m** |
 
+Los tres logs de tierra de los hovers 9a (04:08, 04:29 y 04:58) están copiados en `web/datos/vuelos/2026-11-29/hover_9a/`, con un README que explica el formato.
+
 Siguiente: Etapa 9b (misión MPC dual sin apilarse), con baterías cargadas y despegue en PID Backup. La 9c sigue en pausa.
