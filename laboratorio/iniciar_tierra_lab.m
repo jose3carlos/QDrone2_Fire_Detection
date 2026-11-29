@@ -1,7 +1,8 @@
 function iniciar_tierra_lab(modo)
-%INICIAR_TIERRA_LAB Abre, compila y arranca el modelo de tierra PID (R2022a) en la PC del laboratorio.
+%INICIAR_TIERRA_LAB Abre, compila y arranca el modelo de tierra PID o MPC (R2022a) en la PC del laboratorio.
 %   iniciar_tierra_lab('solo')  -> QD2_MissionCtrl_Dual_PID     + config/estacion.json (solo explorador)
 %   iniciar_tierra_lab('dual')  -> QD2_MissionCtrl_Dual_PID_2D  + config/estacion_dual.json (2 drones)
+%   iniciar_tierra_lab('mpc')   -> QD2_MissionCtrl_Dual_MPC     + config/estacion_dual.json (2 drones, MPC)
 %   Equivale a: cd versiones\R2022a, open_system, qd2_cargar_config, HARDWARE -> Monitor & Tune
 %   (qc_build_model + qc_start_model(mdl, 'external'), qc_start_model.html). Lo llama
 %   laboratorio\iniciar_lab.ps1. NO guarda el modelo.
@@ -11,6 +12,9 @@ raiz = fileparts(lab);
 dirv = fullfile(raiz, 'simulink_qdrone2', 'versiones', 'R2022a');
 if strcmpi(modo, 'dual')
     mdl = 'QD2_MissionCtrl_Dual_PID_2D';
+    json = fullfile(raiz, 'config', 'estacion_dual.json');
+elseif strcmpi(modo, 'mpc')
+    mdl = 'QD2_MissionCtrl_Dual_MPC';
     json = fullfile(raiz, 'config', 'estacion_dual.json');
 else
     mdl = 'QD2_MissionCtrl_Dual_PID';

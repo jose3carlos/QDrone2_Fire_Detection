@@ -214,7 +214,7 @@ quarc_run -q -t tcpip://<IP_dronN>:17000 QD2_DroneStack_PID_2021a.rt-linux_qdron
 - **Qué debe verse:** los pitidos de inicio del dron. En la UI, "comm ok" y "Flight State (tierra): 0 · Reposo (Idle)" en los dos, sin alertas.
 
 ### 2.4 Modelo de tierra MPC (etapa 9)
-Igual que §2.1, con `QD2_MissionCtrl_Dual_MPC.slx` de la **misma carpeta** que el dron MPC. Antes, en la UI → Misión → versión **MPC** (`version_control`), para que Conexiones genere los comandos del binario MPC. La estación debe decir "Modelo MPC", sin aviso amarillo.
+Igual que §2.1, con `QD2_MissionCtrl_Dual_MPC.slx` de la **misma carpeta** que el dron MPC. Lo más simple: `laboratorio\INICIAR_DUAL_MPC.bat` (29-nov), que compila y arranca esta tierra (`iniciar_tierra_lab('mpc')`), abre la estación con la config dual y lanza el binario MPC en los dos drones; si `version_control` no es MPC, pregunta y la cambia. Probado el 29-nov en la PC del lab: compila en 33 s, corre (T avanza, escuchan 18001/18002/18700) y se detiene limpio. Antes, en la UI → Misión → versión **MPC** (`version_control`), para que Conexiones genere los comandos del binario MPC. La estación debe decir "Modelo MPC", sin aviso amarillo.
 - **Config (28-nov):** el MPC es **dual** y su `InitFcn` (`qd2_cargar_config(bdroot)`) lee `config\estacion_dual.json`, igual que `_PID_2D`; antes leía `config\estacion.json`, que hoy está en solo explorador. La estación va con `--config ..\config\estacion_dual.json` y la versión **MPC** de la UI se guarda en ese archivo. En la consola del build debe salir `qd2_cargar_config: QD2_MissionCtrl_Dual_MPC (MPC) lee ...\config\estacion_dual.json` y `modo dual (2 drones)`. Al **abrir** el modelo, el `PostLoadFcn` (sin modelo) todavía imprime el modo de `estacion.json` (puede decir solo explorador): no cuenta, lo que se compila lo decide el `InitFcn`. Preflight: `preflight_lab.py --config config\estacion_dual.json --version MPC`.
 
 ### 2.5 Modelo a bordo MPC (`quarc_linux_qdrone2`, etapa 9)
@@ -230,6 +230,17 @@ get_param(bdroot, 'SystemTargetFile')              % quarc_linux_qdrone2.tlc
 - **Opción B:** `qc_build_model(bdroot)`. Según `qc_build_model.html`, compila y **descarga** el código al target de la configuración (`tcpip://192.168.2.16:17000`); no dice que lo arranque.
   - Si ese dron no está, marca un error de conexión después de generar el archivo **[SUPUESTO]**: lo dice `binarios_dron/README.md`, que tampoco se pudo probar.
   - Si sí está, el ejecutable queda descargado en el dron. Antes del `quarc_run -r` puedes detener cualquier modelo que haya quedado cargado: `quarc_run -q -Q -t tcpip://192.168.2.16:17000 QD2_DroneStack_MPC.rt-linux_qdrone2`. Es opcional; el `-Q` evita el diálogo de error que, según `quarc_command_line_tools.html`, sale cuando no hay ningún modelo corriendo. **Solo con ese dron en el piso y desarmado.**
+- **Opción C (probada el 29-nov-2026 en la PC del lab, sin tocar ningún dron):** QUARC toma el destino de la descarga del **tercer** argumento de `ExtModeMexArgs` (`qc_get_target_uri`). Se cambia solo en memoria a una dirección que no existe y se compila; el binario queda en `binarios_dron` y la descarga no llega a ningún dron. No se guarda el modelo:
+  ```matlab
+  cd C:\...\QD2\simulink_qdrone2\binarios_dron
+  load_system('..\versiones\R2022a\QD2_DroneStack_MPC.slx')
+  a = get_param('QD2_DroneStack_MPC', 'ExtModeMexArgs');
+  set_param('QD2_DroneStack_MPC', 'ExtModeMexArgs', [a ',''tcpip://192.0.2.1:17000''']);   % 192.0.2.1: no existe
+  qc_get_target_uri('QD2_DroneStack_MPC')      % debe decir tcpip://192.0.2.1:17000; si no, NO compiles
+  qc_build_model('QD2_DroneStack_MPC')         % 78 s; no aparece ningún "Downloading" en la consola
+  close_system('QD2_DroneStack_MPC', 0)        % sin guardar
+  ```
+  Resultado del 29-nov: `QD2_DroneStack_MPC.rt-linux_qdrone2`, 361 392 bytes, md5 `a6a1f34018ac4e91d387e9aa5657eed9`.
 - **No** hagas Connect ni Start de este modelo desde Simulink: los drones se lanzan con `quarc_run` y los maneja tierra.
 - **Comprueba el resultado:**
   ```bat

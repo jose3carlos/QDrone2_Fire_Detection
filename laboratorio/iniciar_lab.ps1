@@ -1,21 +1,22 @@
 # Lanzador de la PC del laboratorio (Windows PowerShell 5.1). Lo abren INICIAR_EXPLORADOR.bat,
-# INICIAR_DUAL.bat, DETENER_DRON.bat y DETENER_DUAL.bat. Hace, en orden y preguntando antes de lo que mueve hardware:
+# INICIAR_DUAL.bat, INICIAR_DUAL_MPC.bat, DETENER_DRON.bat y DETENER_DUAL.bat. Hace, en orden y preguntando antes de lo que mueve hardware:
 #   1) revisiones (Motive, otros modelos QUARC, QUARC Target Manager, puertos)
 #   2) modelo de tierra: abre MATLAB R2022a y corre laboratorio\iniciar_tierra_lab.m (build + Monitor & Tune)
 #   3) estacion web (web\iniciar_web.bat --fuente simulink) -> abre la UI en el navegador
-#   4) quarc_run del dron (binario PID original del Equipo2)
+#   4) quarc_run del dron (binario PID original del Equipo2; en -Modo mpc, binarios_dron\QD2_DroneStack_MPC)
 #   5) streamer de la camara por ssh con correr_streamer.sh, en el dron camara.dron (la contrasena la teclea el usuario)
 # Nunca prueba el puerto 17000 del dron con una conexion TCP: el Target Manager del dron cierra su
 # servicio si alguien conecta y cierra sin hablar QUARC (paso el 23-nov). Al dron solo se le hace ping.
 param(
-    [ValidateSet('solo', 'dual')][string]$Modo = 'solo',
+    [ValidateSet('solo', 'dual', 'mpc')][string]$Modo = 'solo',   # mpc = dual con la version MPC (Etapa 9)
     [switch]$Detener,     # solo detiene el stack del dron (quarc_run -q); con -Modo dual, de los drones 1 y 2
     [switch]$Revisar      # solo revisa y muestra lo que haria; no lanza nada
 )
 $ErrorActionPreference = 'Stop'
 $lab = $PSScriptRoot
 $raiz = Split-Path $lab -Parent
-$cfgPath = if ($Modo -eq 'dual') { Join-Path $raiz 'config\estacion_dual.json' } else { Join-Path $raiz 'config\estacion.json' }
+$esDual = ($Modo -eq 'dual' -or $Modo -eq 'mpc')   # mpc tambien es dual: 2 drones y config\estacion_dual.json
+$cfgPath = if ($esDual) { Join-Path $raiz 'config\estacion_dual.json' } else { Join-Path $raiz 'config\estacion.json' }
 $cfg = Get-Content $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
 $matlab = 'C:\Program Files\MATLAB\R2022a\bin\matlab.exe'
 $quarcDir = [Environment]::GetEnvironmentVariable('QUARC_DIR', 'Machine')
@@ -23,16 +24,19 @@ if (-not $quarcDir) { $quarcDir = 'C:\Program Files\Quanser\QUARC\' }
 $quarcRun = Join-Path $quarcDir 'quarc_run.exe'
 $binDir = Join-Path $raiz 'simulink_qdrone2\binarios_dron'
 $binDron = 'QD2_DroneStack_PID_2021a.rt-linux_qdrone2'
-# version_control (28-nov): estacion_dual.json la comparten el dual PID (_PID_2D) y el MPC. Este lanzador solo
-# levanta el PID; el MPC se lanza a mano (CHECKLIST Etapa 9). Para detener, el binario MPC si la config dice MPC.
+# version_control (28-nov): estacion_dual.json la comparten el dual PID (_PID_2D) y el MPC (_MPC). -Modo dual
+# levanta el PID y -Modo mpc el MPC (29-nov); si version_control no coincide con el modo, pregunta y la cambia.
+# Para detener, el binario MPC si el modo es mpc o la config dice MPC.
 $verCfg = if ($cfg.version_control) { ([string]$cfg.version_control).ToUpper() } else { 'PID' }
-if ($Detener -and $verCfg -eq 'MPC') { $binDron = 'QD2_DroneStack_MPC.rt-linux_qdrone2' }
+$verModo = if ($Modo -eq 'mpc') { 'MPC' } else { 'PID' }
+if ($Modo -eq 'mpc' -or ($Detener -and $verCfg -eq 'MPC')) { $binDron = 'QD2_DroneStack_MPC.rt-linux_qdrone2' }
+$mdlTierra = switch ($Modo) { 'mpc' { 'QD2_MissionCtrl_Dual_MPC' } 'dual' { 'QD2_MissionCtrl_Dual_PID_2D' } default { 'QD2_MissionCtrl_Dual_PID' } }
 $ipPc = if ($cfg.red.ip_pc) { $cfg.red.ip_pc } else { '192.168.2.11' }
 $puertoWeb = if ($cfg.red.puerto_web) { [int]$cfg.red.puerto_web } else { 8080 }
 
 # drones a lanzar: solo -> mision.dron_solo (1 por defecto); dual -> 1 y 2
 $drones = @()
-if ($Modo -eq 'dual') { $ids = 1, 2 } else { $ids = @($(if ($cfg.mision.dron_solo) { [int]$cfg.mision.dron_solo } else { 1 })) }
+if ($esDual) { $ids = 1, 2 } else { $ids = @($(if ($cfg.mision.dron_solo) { [int]$cfg.mision.dron_solo } else { 1 })) }
 foreach ($i in $ids) {
     $ip = $cfg.red."ip_dron$i"
     $pt = $cfg.red."puerto_dron$i"
@@ -51,9 +55,9 @@ function Comando-Dron($d) {
 
 # ------------------------------------------------------------------ detener el dron
 if ($Detener) {
-    Escribir-Titulo ('Detener el stack ' + $(if ($Modo -eq 'dual') { 'de los dos drones' } else { 'del dron ' + $drones[0].Id }))
+    Escribir-Titulo ('Detener el stack ' + $(if ($esDual) { 'de los dos drones' } else { 'del dron ' + $drones[0].Id }))
     Write-Host 'Solo con el dron EN EL PISO. Si esta en el aire: Takeoff/Land abajo o LAND ALL primero.' -ForegroundColor Yellow
-    if (-not (Preguntar $(if ($Modo -eq 'dual') { 'Los dos drones estan en el piso?' } else { 'El dron esta en el piso?' }))) { Write-Host 'Cancelado.'; if (-not $Revisar) { Read-Host 'Enter para cerrar' }; exit 0 }
+    if (-not (Preguntar $(if ($esDual) { 'Los dos drones estan en el piso?' } else { 'El dron esta en el piso?' }))) { Write-Host 'Cancelado.'; if (-not $Revisar) { Read-Host 'Enter para cerrar' }; exit 0 }
     Push-Location $binDir
     try {
         foreach ($d in $drones) {
@@ -68,8 +72,24 @@ if ($Detener) {
 
 # ------------------------------------------------------------------ 1) revisiones
 Escribir-Titulo ("Lanzador QDrone 2 - modo " + $Modo + " (" + (Split-Path $cfgPath -Leaf) + ")")
-if ($verCfg -ne 'PID') {
-    Write-Host ('version_control = ' + $verCfg + ' en ' + (Split-Path $cfgPath -Leaf) + ': este lanzador solo levanta el PID (tierra _PID / _PID_2D y el binario PID del Equipo2). El MPC se lanza a mano (CHECKLIST Etapa 9, GUIA_BUILD_QUARC_LAB 2.4-2.5). Para volar PID, pon la version PID en la pestana Mision.') -ForegroundColor Red
+if ($verCfg -ne $verModo) {
+    Write-Host ('version_control = ' + $verCfg + ' en ' + (Split-Path $cfgPath -Leaf) + ', pero el modo ' + $Modo + ' vuela ' + $verModo + '.') -ForegroundColor Yellow
+    if ($Modo -eq 'solo') {
+        Write-Host 'El solo explorador solo existe en PID: pon la version PID en la pestana Mision de config\estacion.json.' -ForegroundColor Red
+        if (-not $Revisar) { Read-Host 'Enter para salir'; exit 1 }
+    } elseif (Preguntar ('Cambiar version_control a ' + $verModo + ' en ' + (Split-Path $cfgPath -Leaf) + '?')) {
+        # Con la clase Config de la estacion, para no cambiar el formato del archivo (las pruebas lo comparan).
+        $py = Join-Path $env:USERPROFILE '.venvs\qd2_web\Scripts\python.exe'
+        Push-Location (Join-Path $raiz 'web')
+        try { & $py -c ("import sys; sys.path.insert(0, '.'); from app.config import Config; Config(r'" + $cfgPath + "').update({'version_control': '" + $verModo + "'})") } finally { Pop-Location }
+        $cfg = Get-Content $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $verCfg = ([string]$cfg.version_control).ToUpper()
+        Write-Host ('version_control = ' + $verCfg) -ForegroundColor Green
+    }
+    if ($verCfg -ne $verModo -and -not $Revisar) { Write-Host 'Sin cambiar version_control no se lanza (la estacion rechazaria START).' -ForegroundColor Red; Read-Host 'Enter para salir'; exit 1 }
+}
+if ($Modo -eq 'mpc' -and -not (Test-Path (Join-Path $binDir $binDron))) {
+    Write-Host ('Falta ' + $binDron + ' en simulink_qdrone2\binarios_dron: compilalo antes (GUIA_BUILD_QUARC_LAB 2.5, sin descargarlo al dron).') -ForegroundColor Red
     if (-not $Revisar) { Read-Host 'Enter para salir'; exit 1 }
 }
 $tm = Get-CimInstance Win32_Service -Filter "Name='QUARC Target Manager'" -ErrorAction SilentlyContinue
@@ -87,7 +107,7 @@ while (Get-Process Motive -ErrorAction SilentlyContinue) {
 
 $hijos = @()
 if ($tm) { $hijos = @(Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq $tm.ProcessId -and $_.Name -ne 'conhost.exe' }) }
-$ajenos = @($hijos | Where-Object { $_.Name -notlike 'QD2_MissionCtrl_Dual_PID*' })
+$ajenos = @($hijos | Where-Object { $_.Name -notlike 'QD2_MissionCtrl_Dual_*' })
 if ($ajenos.Count) {
     Write-Host 'OJO: hay otros modelos QUARC corriendo (pueden tener las camaras OptiTrack o los puertos):' -ForegroundColor Yellow
     $ajenos | ForEach-Object { Write-Host ("  {0} (PID {1})" -f $_.Name, $_.ProcessId) }
@@ -101,11 +121,11 @@ $puertosTierra = @(18001, 18002, [int]$cfg.red.puerto_puente | Where-Object { $_
 $ya = Escuchando $puertosTierra
 if ($ya.Count -eq $puertosTierra.Count) {
     Write-Host ('Ya esta corriendo (escuchan ' + ($ya -join ', ') + '). No se toca.') -ForegroundColor Green
-    # Los puertos son los mismos en solo y dual: revisar que el modelo del Target Manager sea el del modo pedido.
-    $nuestros = @($hijos | Where-Object { $_.Name -like 'QD2_MissionCtrl_Dual_PID*' })
-    $dos = @($nuestros | Where-Object { $_.Name -like 'QD2_MissionCtrl_Dual_PID_2D*' })
-    if ($nuestros.Count -and (($Modo -eq 'dual' -and -not $dos.Count) -or ($Modo -ne 'dual' -and $dos.Count))) {
-        Write-Host ('OJO: el modelo que corre (' + (($nuestros | ForEach-Object { $_.Name }) -join ', ') + ') no es el del modo ' + $Modo + ' (' + $(if ($Modo -eq 'dual') { 'QD2_MissionCtrl_Dual_PID_2D' } else { 'QD2_MissionCtrl_Dual_PID' }) + '). Detenlo (Stop en Simulink) y vuelve a correr este lanzador.') -ForegroundColor Yellow
+    # Los puertos son los mismos en solo, dual y mpc: revisar que el modelo del Target Manager sea el del modo pedido.
+    $nuestros = @($hijos | Where-Object { $_.Name -like 'QD2_MissionCtrl_Dual_*' })
+    $correcto = @($nuestros | Where-Object { [IO.Path]::GetFileNameWithoutExtension($_.Name) -eq $mdlTierra })
+    if ($nuestros.Count -and -not $correcto.Count) {
+        Write-Host ('OJO: el modelo que corre (' + (($nuestros | ForEach-Object { $_.Name }) -join ', ') + ') no es el del modo ' + $Modo + ' (' + $mdlTierra + '). Detenlo (Stop en Simulink) y vuelve a correr este lanzador.') -ForegroundColor Yellow
         if (-not $Revisar) { Read-Host 'Enter para seguir de todos modos (o cierra esta ventana)' }
     }
 } else {
@@ -150,14 +170,14 @@ if ((Escuchando @($puertoWeb)).Count) {
     Write-Host ('La estacion ya corre en ' + $url + '. Abro la UI.') -ForegroundColor Green
     try {
         $e = Invoke-RestMethod "$url/api/estado" -TimeoutSec 5
-        if ($e.modo.config.modo -and $e.modo.config.modo -ne $(if ($Modo -eq 'dual') { 'dual' } else { 'solo_explorador' })) {
+        if ($e.modo.config.modo -and $e.modo.config.modo -ne $(if ($esDual) { 'dual' } else { 'solo_explorador' })) {
             Write-Host ('OJO: esa estacion esta en modo ' + $e.modo.config.modo + '. Cierrala y vuelve a correr este lanzador.') -ForegroundColor Yellow
         }
     } catch { }
     if (-not $Revisar) { Start-Process $url }
 } else {
     $argsWeb = '--fuente simulink'
-    if ($Modo -eq 'dual') { $argsWeb += ' --config "' + $cfgPath + '"' }
+    if ($esDual) { $argsWeb += ' --config "' + $cfgPath + '"' }
     $bat = Join-Path $raiz 'web\iniciar_web.bat'
     if ($Revisar) { Write-Host ('[revisar] abriria otra ventana: "' + $bat + '" ' + $argsWeb) -ForegroundColor DarkGray }
     else {
@@ -211,7 +231,11 @@ Write-Host '- Takeoff/Land ABAJO = aterrizaje ordenado (funciona aunque caiga la
 Write-Host '- UI: ABORT (regresa a home) o LAND ALL. Sin estacion o red -> PAUSED (hover) en 1 s.'
 Write-Host '- E-Stop corta motores: el dron CAE. Nunca bajar Arm para aterrizar ni Stop de tierra en el aire.'
 Write-Host '- auto_land = false: al terminar, el dron espera en hover hasta LAND ALL.'
-if ($Modo -eq 'dual') {
+if ($Modo -eq 'mpc') {
+    Write-Host '- MPC: en Simulink el switch MPC Mode arranca en MPC (su InitFcn); para el primer hover de cada dron ponlo en PID Backup y cambialo a MPC ya en el aire (CHECKLIST Etapa 9a).'
+    Write-Host '- En la tarjeta de cada dron: FSM a bordo 1 IDLE, sin alerta 10 y bateria visible (no despegar con menos de ~15.5 V).'
+}
+if ($esDual) {
     Write-Host '- Al terminar, con los dos drones en el piso: DETENER_DUAL.bat (o "Detener" de cada dron en Conexiones) y luego Stop en Simulink.'
 } else {
     Write-Host '- Al terminar, con el dron en el piso: DETENER_DRON.bat y luego Stop en Simulink.'
