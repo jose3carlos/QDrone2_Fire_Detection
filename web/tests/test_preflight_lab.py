@@ -213,6 +213,15 @@ def test_dual_avisa_lo_medido_solo_en_estacion_json(pf, tmp_path, capsys, monkey
                              c["optitrack"].update(archivo_motive="C:/OptiTrack/hoy/dos_drones.motive")))
     out = correr(pf.revisar_par_dual, dual)
     assert niveles(out, "OK") and not niveles(out, "AVISO"), out
+    # calibración propia de cada modo (decisión del usuario, 28-nov): sin AVISO, pero INFO con las dos
+    _editar(solo, lambda c: c["optitrack"].update(archivo_cal=""))
+    _editar(dual, lambda c: c["optitrack"].update(archivo_cal=""))
+    assert not [t for t in niveles(correr(pf.revisar_par_dual, dual), "INFO") if "calibración" in t]
+    _editar(dual, lambda c: c["optitrack"].update(archivo_cal="C:/OptiTrack/hoy/Calibration 2026-11-26 3.cal"))
+    out = correr(pf.revisar_par_dual, dual)
+    assert niveles(out, "OK") and not niveles(out, "AVISO"), out
+    info = [t for t in niveles(out, "INFO") if "calibración distinta por modo" in t]
+    assert len(info) == 1 and "Calibration 2026-11-26 3.cal" in info[0] and "vacía" in info[0], out
     # la checklist mide en estacion.json: bias del dron 2, offset e intrínsecos de la cámara, signos de la actitud
     _editar(solo, lambda c: (c["optitrack"].update(bias_z_dron2=-0.04),
                              c["camara"].update(offset_camara_m=[0.212, 0.0325, 0.019],

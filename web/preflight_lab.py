@@ -25,7 +25,8 @@ Además (26-nov):
   fechas. Ver revisar_build.
 * Dual con una config que no es estacion.json (config/estacion_dual.json): AVISO si difiere de la estacion.json de
   la misma carpeta en algo más que mision.modo / dron_solo, red.ip_dron2, optitrack.archivo_motive, mision.limites_x
-  (la envolvente en x, solo del dual) y version_control (el dual puede ir en MPC). Lo que se mide en las etapas 3-5 del checklist (bias, tubos, ruta, actitud,
+  (la envolvente en x, solo del dual), version_control (el dual puede ir en MPC) y optitrack.archivo_cal (cada
+  modo con su calibración; si difieren, INFO con las dos). Lo que se mide en las etapas 3-5 del checklist (bias, tubos, ruta, actitud,
   cámara, visión) queda en estacion.json y, sin copiarlo, el dual vuela con lo viejo. Ver revisar_par_dual.
 
 Imprime [OK] / [INFO] / [AVISO] / [FALLA] por punto y termina con código 1 si hay alguna FALLA.
@@ -348,9 +349,17 @@ def claves_distintas(a, b, pre=""):
 # (decisión del usuario, 26-nov: solo en dual, x [-1.35, 1.2], para que ninguna consigna de los dos drones vaya a la
 # esquina x 1.2-1.35, y > 0.95 donde OptiTrack pierde el dron; estacion.json no la lleva para no cambiar el solo
 # explorador, que ya vuela bien). version_control (28-nov): el dual puede ir en MPC (QD2_MissionCtrl_Dual_MPC también
-# lee estacion_dual.json) mientras el solo explorador sigue en PID
+# lee estacion_dual.json) mientras el solo explorador sigue en PID. optitrack.archivo_cal (decisión del usuario,
+# 28-nov): el dual usa la calibración del 26-nov y el solo explorador sigue con la del 20-nov con la que voló; si
+# difieren, revisar_par_dual da un INFO con las dos para que una recalibración en un modo no pase desapercibida
+# en el otro
 CLAVES_PROPIAS_DUAL = ("mision.modo", "mision.dron_solo", "red.ip_dron2", "optitrack.archivo_motive", "mision.limites_x",
-                       "version_control")
+                       "version_control", "optitrack.archivo_cal")
+
+
+def _nombre_cal(c):
+    v = str((c.get("optitrack") or {}).get("archivo_cal") or "").strip()
+    return os.path.basename(v) if v else "vacía (la del Equipo2 del 20-nov)"
 
 
 def revisar_par_dual(ruta_config, rep=None):
@@ -371,6 +380,11 @@ def revisar_par_dual(ruta_config, rep=None):
     except (OSError, ValueError) as e:
         rep("AVISO", f"no pude comparar {nom} con {nom_solo}: {e}")
         return
+    cal_solo, cal_dual = _nombre_cal(solo), _nombre_cal(dual)
+    if (solo.get("optitrack") or {}).get("archivo_cal", "") != (dual.get("optitrack") or {}).get("archivo_cal", ""):
+        rep("INFO", f"calibración distinta por modo: solo explorador ({nom_solo}) usa {cal_solo}; dual ({nom}) usa "
+                    f"{cal_dual}. Si recalibraste hoy, vincúlala en los dos modos (pestaña Motive de cada estación) y "
+                    f"recompila el modelo de cada uno")
     dif = [k for k in claves_distintas(solo, dual)
            if not any(k == p or k.startswith(p + ".") for p in CLAVES_PROPIAS_DUAL)]
     if not dif:
