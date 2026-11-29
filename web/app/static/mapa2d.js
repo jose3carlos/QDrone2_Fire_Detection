@@ -32,6 +32,7 @@ export class Mapa2D {
     const r = this.c.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const size = Math.max(200, Math.round(r.width * dpr));
+    this.dpr = r.width > 0 ? size / r.width : dpr;   // px del canvas por px CSS (tamaño mínimo legible del texto)
     if (this.c.width !== size) { this.c.width = size; this.c.height = size; this.draw(); }
   }
 
@@ -181,6 +182,8 @@ export class Mapa2D {
       }
       this._drone(d, col, id, lw, role(id));
     }
+    // etiquetas de las anomalías al final, encima de todo (drones, estelas, tubos)
+    this._etiquetas(S.objetivos || [], lw);
     // cursor (arriba a la derecha: abajo y a la izquierda van las etiquetas de metros)
     if (this.hover) {
       g.fillStyle = '#cbd5e1'; g.font = `${11 * lw}px ui-monospace, Consolas, monospace`;
@@ -273,9 +276,52 @@ export class Mapa2D {
       g.fillStyle = '#3b82f6'; g.fillRect(u - 6 * lw, v - 4 * lw, 12 * lw, 8 * lw);
       g.strokeStyle = '#ef4444'; g.lineWidth = 2 * lw; g.beginPath(); g.arc(u, v - 6 * lw, 4 * lw, 0, 7); g.stroke();
     }
-    g.fillStyle = '#e6edf3'; g.font = `bold ${11 * lw}px Segoe UI, sans-serif`;
-    g.fillText(`#${t.id}`, u + 14 * lw, v - 6 * lw);
-    g.fillStyle = '#9aa5b4'; g.font = `${10 * lw}px ui-monospace, Consolas, monospace`;
-    g.fillText(`${t.x.toFixed(2)}, ${t.y.toFixed(2)}`, u + 14 * lw, v + 7 * lw);
+  }
+
+  // Etiqueta de cada anomalía: recuadro oscuro con borde del color de su estado, "#id clase" y
+  // "x … y …" en m. El texto nunca baja de ~12 px en pantalla (aunque el mapa sea chico) y cada
+  // recuadro se coloca a la derecha, izquierda, arriba o abajo del ícono, donde no se encime con
+  // otra etiqueta, con otro ícono ni con el borde del canvas.
+  _etiquetas(objs, lw) {
+    if (!objs.length) return;
+    const g = this.g, W = this.c.width, k = Math.max(lw, this.dpr || 1);
+    const f1 = Math.round(13 * k), f2 = Math.round(12.5 * k), pad = 5 * k, gap = 3 * k, r0 = 14 * lw;
+    const iconos = objs.map((t) => { const [u, v] = this.px(t.x, t.y); return [u - r0, v - r0, u + r0, v + r0]; });
+    const puestas = [];
+    const choca = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+    const nf = (x) => (Math.abs(x) < 0.005 ? 0 : x).toFixed(2).replace('-', '−');
+    for (const [i, t] of objs.entries()) {
+      const [u, v] = this.px(t.x, t.y), col = COL[t.estado] || COL.detectada;
+      const l1 = `#${t.id} ${t.cls === 0 ? 'fuego' : 'toma'}`, l2 = `x ${nf(t.x)}  y ${nf(t.y)}`;
+      g.font = `bold ${f1}px Segoe UI, sans-serif`; const w1 = g.measureText(l1).width;
+      g.font = `600 ${f2}px ui-monospace, Consolas, monospace`; const w2 = g.measureText(l2).width;
+      const w = Math.max(w1, w2) + 2 * pad, h = f1 + f2 + gap + 2 * pad, sep = r0 + 4 * lw;
+      const opciones = [[u + sep, v - h / 2], [u - sep - w, v - h / 2], [u - w / 2, v - sep - h], [u - w / 2, v + sep],
+        [u + sep, v - h - 2 * lw], [u + sep, v + 2 * lw], [u - sep - w, v - h - 2 * lw], [u - sep - w, v + 2 * lw]];
+      const dentro = ([x, y]) => [Math.min(Math.max(x, 2), W - w - 2), Math.min(Math.max(y, 2), W - h - 2)];
+      let caja = null;
+      for (const o of opciones) {
+        const [x, y] = dentro(o), r = [x, y, x + w, y + h];
+        if (!puestas.some((p) => choca(r, p)) && !iconos.some((ic, j) => j !== i && choca(r, ic))) { caja = r; break; }
+      }
+      if (!caja) { const [x, y] = dentro(opciones[0]); caja = [x, y, x + w, y + h]; }   // sin hueco: a la derecha
+      puestas.push(caja);
+      const [x0, y0, x1, y1] = caja, rad = 4 * k;
+      // línea guía del ícono al recuadro (se ve cuando el recuadro tuvo que alejarse)
+      const cx = Math.min(Math.max(u, x0), x1), cy = Math.min(Math.max(v, y0), y1);
+      if (Math.hypot(cx - u, cy - v) > r0 + 6 * lw) {
+        g.strokeStyle = col; g.lineWidth = 1.2 * lw; g.beginPath(); g.moveTo(u, v); g.lineTo(cx, cy); g.stroke();
+      }
+      g.beginPath();
+      g.moveTo(x0 + rad, y0); g.arcTo(x1, y0, x1, y1, rad); g.arcTo(x1, y1, x0, y1, rad);
+      g.arcTo(x0, y1, x0, y0, rad); g.arcTo(x0, y0, x1, y0, rad); g.closePath();
+      g.fillStyle = 'rgba(10,13,18,.88)'; g.fill();
+      g.strokeStyle = col; g.lineWidth = 1.5 * k; g.stroke();
+      g.textBaseline = 'top'; g.textAlign = 'left';
+      g.fillStyle = col; g.font = `bold ${f1}px Segoe UI, sans-serif`; g.fillText(l1, x0 + pad, y0 + pad);
+      g.fillStyle = '#f1f3f5'; g.font = `600 ${f2}px ui-monospace, Consolas, monospace`;
+      g.fillText(l2, x0 + pad, y0 + pad + f1 + gap);
+    }
+    g.textBaseline = 'alphabetic'; g.textAlign = 'start';
   }
 }
