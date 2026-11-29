@@ -25,8 +25,9 @@ Además (26-nov):
   fechas. Ver revisar_build.
 * Dual con una config que no es estacion.json (config/estacion_dual.json): AVISO si difiere de la estacion.json de
   la misma carpeta en algo más que mision.modo / dron_solo, red.ip_dron2, optitrack.archivo_motive, mision.limites_x
-  (la envolvente en x, solo del dual), version_control (el dual puede ir en MPC) y optitrack.archivo_cal (cada
-  modo con su calibración; si difieren, INFO con las dos). Lo que se mide en las etapas 3-5 del checklist (bias, tubos, ruta, actitud,
+  (la envolvente en x, solo del dual), version_control (el dual puede ir en MPC), optitrack.archivo_cal (cada
+  modo con su calibración; si difieren, INFO con las dos), mision.z_respondedor y optitrack.bias_z_dron2 (solo
+  los usa el dual). Lo que se mide en las etapas 3-5 del checklist (bias, tubos, ruta, actitud,
   cámara, visión) queda en estacion.json y, sin copiarlo, el dual vuela con lo viejo. Ver revisar_par_dual.
 
 Imprime [OK] / [INFO] / [AVISO] / [FALLA] por punto y termina con código 1 si hay alguna FALLA.
@@ -353,8 +354,11 @@ def claves_distintas(a, b, pre=""):
 # 28-nov): el dual usa la calibración del 26-nov y el solo explorador sigue con la del 20-nov con la que voló; si
 # difieren, revisar_par_dual da un INFO con las dos para que una recalibración en un modo no pase desapercibida
 # en el otro
+# mision.z_respondedor y optitrack.bias_z_dron2 (29-nov): el solo explorador no tiene respondedor y su dron 2 es el
+# rigid body AUXILIAR; en dual el respondedor vuela a 1.0 m (a 0.5 m no salía del efecto suelo al despegar) y el
+# rigid body real del dron 2 (Dron2, 29-nov) tiene el pivote 4.4 cm más alto. Ver docs/HALLAZGOS_PC_LAB_23NOV.md.
 CLAVES_PROPIAS_DUAL = ("mision.modo", "mision.dron_solo", "red.ip_dron2", "optitrack.archivo_motive", "mision.limites_x",
-                       "version_control", "optitrack.archivo_cal")
+                       "version_control", "optitrack.archivo_cal", "mision.z_respondedor", "optitrack.bias_z_dron2")
 
 
 def _nombre_cal(c):

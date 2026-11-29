@@ -4,7 +4,7 @@
     "ip_pc": "192.168.2.11",
     "interfaz_preferida": "Wi-Fi 2",
     "ip_dron1": "192.168.2.16",
-    "ip_dron2": "",
+    "ip_dron2": "192.168.2.13",
     "puerto_dron1": 18001,
     "puerto_dron2": 18002,
     "puerto_puente": 18700,
@@ -13,16 +13,16 @@
   },
   "optitrack": {
     "carpeta": "C:\\Users\\user\\Documents\\OptiTrack",
-    "archivo_cal": "C:\\Users\\user\\Documents\\OptiTrack\\Nov 20_Team2\\Calibration Exceptional (MeanErr 0.499 mm) 2026-11-26 3.cal",
-    "archivo_motive": "C:\\Users\\user\\Documents\\OptiTrack\\Nov 20_Team2\\Assets - 2026-11-26 3.motive",
+    "archivo_cal": "",
+    "archivo_motive": "C:\\Users\\user\\Documents\\OptiTrack\\Nov 20_Team2\\Dual_29nov_dron2nuevo.motive",
     "rigid_body_dron1": 1,
     "rigid_body_dron2": 2,
     "bias_z_dron1": -0.07,
-    "bias_z_dron2": -0.07
+    "bias_z_dron2": -0.114
   },
   "mision": {
     "z_explorador": 1.5,
-    "z_respondedor": 0.5,
+    "z_respondedor": 1.0,
     "t_mark": 3.0,
     "d_min_h": 0.9,
     "dz_min": 0.8,

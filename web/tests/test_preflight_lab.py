@@ -222,17 +222,18 @@ def test_dual_avisa_lo_medido_solo_en_estacion_json(pf, tmp_path, capsys, monkey
     assert niveles(out, "OK") and not niveles(out, "AVISO"), out
     info = [t for t in niveles(out, "INFO") if "calibración distinta por modo" in t]
     assert len(info) == 1 and "Calibration 2026-11-26 3.cal" in info[0] and "vacía" in info[0], out
-    # la checklist mide en estacion.json: bias del dron 2, offset e intrínsecos de la cámara, signos de la actitud
-    _editar(solo, lambda c: (c["optitrack"].update(bias_z_dron2=-0.04),
+    # la checklist mide en estacion.json: bias del dron 1, offset e intrínsecos de la cámara, signos de la actitud
+    # (bias_z_dron2 es propia del dual desde el 29-nov: el dron 2 real solo vuela en dual)
+    _editar(solo, lambda c: (c["optitrack"].update(bias_z_dron1=-0.04, bias_z_dron2=-0.05),
                              c["camara"].update(offset_camara_m=[0.212, 0.0325, 0.019],
                                                 intrinsecos={"640x480": {"fx": 1, "fy": 1, "cx": 1, "cy": 1}}),
                              c["vision"].update(actitud_signos=[1, -1])))
     out = correr(pf.revisar_par_dual, dual)
     a = niveles(out, "AVISO")
     assert len(a) == 1 and not niveles(out, "OK"), out
-    for k in ("optitrack.bias_z_dron2", "camara.offset_camara_m", "camara.intrinsecos", "vision.actitud_signos"):
+    for k in ("optitrack.bias_z_dron1", "camara.offset_camara_m", "camara.intrinsecos", "vision.actitud_signos"):
         assert k in a[0], a[0]
-    assert "mision.modo" not in a[0] and "ip_dron2" not in a[0] and "Etapa 8-0" in a[0]
+    assert "mision.modo" not in a[0] and "ip_dron2" not in a[0] and "bias_z_dron2" not in a[0] and "Etapa 8-0" in a[0]
     # con la propia estacion.json (o sin estacion.json al lado) no compara
     assert correr(pf.revisar_par_dual, solo) == []
     os.remove(solo)
@@ -240,10 +241,10 @@ def test_dual_avisa_lo_medido_solo_en_estacion_json(pf, tmp_path, capsys, monkey
     # main en dual lo corre; en solo explorador no
     _par_configs(tmp_path / "b")
     solo_b, dual_b = str(tmp_path / "b" / "config" / "estacion.json"), str(tmp_path / "b" / "config" / "estacion_dual.json")
-    _editar(solo_b, lambda c: c["optitrack"].update(bias_z_dron2=-0.04))
+    _editar(solo_b, lambda c: c["optitrack"].update(bias_z_dron1=-0.04))
     monkeypatch.setattr(pf, "SQ", str(tmp_path))                  # sin .rt-win64 aquí
     pf.main(["--config", dual_b])
-    assert "[AVISO] estacion_dual.json difiere de estacion.json en optitrack.bias_z_dron2" in capsys.readouterr().out
+    assert "[AVISO] estacion_dual.json difiere de estacion.json en optitrack.bias_z_dron1" in capsys.readouterr().out
     pf.main(["--config", solo_b])
     assert "difiere de estacion.json" not in capsys.readouterr().out
 
