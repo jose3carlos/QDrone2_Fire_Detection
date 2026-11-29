@@ -25,9 +25,17 @@ N    = 20;        % horizonte (constante: fija los tamaños en codegen)
 tau  = p.planta.tau_att;
 g    = p.g;
 masa = p.masa;
-Qxy  = [12 3 0];  % [pos vel ang]   (ajuste: tests/test_qd2_mpc.m)
-Rxy  = 4;         % sobre th_cmd (rad)
-Rdxy = 20;        % sobre cambios de th_cmd
+% Pesos horizontales reajustados el 29-nov-2026 tras el primer vuelo MPC real
+% (vuelo_031346): con [12 3 0] / R 4 / Rd 20 (LQR equivalente 1.6 rad/m, ~3.4x
+% el Kp del PID) el lazo x-y oscilaba y divergía (pitch +-40 deg, el dron 1 se
+% volteó). Causa: el modelo no incluye el retardo real de actitud (~0.10 s
+% identificado + pose y transiciones de tasa). En simulación con retardo puro
+% en roll/pitch, los pesos viejos oscilan desde 0.15 s y estos son estables
+% hasta 0.25 s (el PID del Equipo2, hasta ~0.15 s). Ver
+% docs/HALLAZGOS_PC_LAB_23NOV.md (vuelo MPC del 29-nov).
+Qxy  = [1 1.5 0]; % [pos vel ang]   (antes [12 3 0])
+Rxy  = 10;        % sobre th_cmd (rad)          (antes 4)
+Rdxy = 40;        % sobre cambios de th_cmd     (antes 20)
 Qzv  = [60 10];   % [pos vel]
 Rz   = 0.05;      % sobre u (N)
 Rdz  = 0.2;
@@ -58,7 +66,7 @@ m.Ts      = Ts;
 m.N       = N;
 m.n_iter  = 40;        % iteraciones FISTA fijas por eje
 m.tau_att = tau;       % s, modelo de actitud (identificado)
-m.att_max = 0.35;      % rad, cota de roll/pitch
+m.att_max = 0.25;      % rad, cota de roll/pitch (antes 0.35; 29-nov, ver Qxy)
 m.T_min   = 5.0;       % N, empuje mínimo permitido
 m.T_max   = 30.0;      % N, empuje máximo permitido (< 43.16 físico)
 m.yaw_kp  = p.pid.Kp(4);   % P de yaw como el original (7.5 (rad/s)/rad)

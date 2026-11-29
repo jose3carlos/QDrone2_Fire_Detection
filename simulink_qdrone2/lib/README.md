@@ -206,7 +206,8 @@ Un solo QDrone (`ds`) hace la misión del explorador; el otro (`da = 3 - ds`, "a
 
 - **Modelo.** Por eje, doble integrador con actitud de primer orden (`tau_att = 0.12 s`), discretizado a `Ts = 0.02 s`.
 - **Horizonte y costo.** `N = 20`, con costo terminal de Riccati.
-- **Cotas.** Roll/pitch ±0.35 rad; empuje entre 5 y 30 N.
+- **Pesos horizontales (29-nov-2026).** Q = [1 1.5 0], R = 10, Rd = 40 (LQR equivalente 0.30 rad/m). Antes eran [12 3 0], 4 y 20 (1.6 rad/m), y en el primer vuelo real (`vuelo_031346`) oscilaron hasta voltear el dron 1. Detalle en `docs/HALLAZGOS_PC_LAB_23NOV.md`.
+- **Cotas.** Roll/pitch ±0.25 rad (antes ±0.35); empuje entre 5 y 30 N.
 - **Solver.** FISTA con 40 iteraciones fijas por eje, reinicio adaptativo y arranque en caliente.
 - **Eje z.**
   - Observador de perturbación con polo doble a 6 rad/s.
@@ -217,7 +218,7 @@ Un solo QDrone (`ds`) hace la misión del explorador; el otro (`da = 3 - ds`, "a
   - Actitud: retardo de ~0.10 s más un lag ≤ 0.02 s. El primer orden equivalente da 0.09–0.095 s.
   - Empuje medio en FLIGHT: **13.80 N**, contra el trim de 14.754 N del modelo. El observador absorbe esa diferencia: el error final es 0.0000 m con observador y 0.039 m sin él.
 - **Limitaciones del modelo de simulación.**
-  - `qd2_quad_plant` modela la actitud solo como primer orden (`tau_att = 0.12 s`), sin el retardo puro de ~0.10 s que se identificó. Por eso las pruebas de misión son algo optimistas. En una sonda aparte, con retardo de 0.10 s, el MPC no tuvo sobrepaso; a 0.14 s aparece una oscilación de unos 3 mm.
+  - `qd2_quad_plant` modela la actitud solo como primer orden (`tau_att = 0.12 s`), sin el retardo puro de ~0.10 s que se identificó. Por eso las pruebas de misión son algo optimistas. En una sonda aparte, con retardo de 0.10 s, el MPC no tuvo sobrepaso; a 0.14 s aparece una oscilación de unos 3 mm. **El vuelo real del 29-nov mostró que eso no bastaba:** con retardo puro solo en roll/pitch y el PID a 1 kHz, los pesos viejos entran en ciclo límite desde 0.15 s y los nuevos son estables hasta ≥ 0.25 s. Con los pesos nuevos fallan 4 pruebas de falla apilada (escape más lento): ver HALLAZGOS.
   - La fuerza de downwash `F0 = 5.9 N` es un **supuesto** (unos 20 % del peso a 1 m), no una medición. Hay que medirla en el laboratorio.
 
 ## Resultados (última corrida, R2025a, esta laptop, 22-nov-2026, tras la revisión): 30/30 (hoy 62/62, ver arriba)

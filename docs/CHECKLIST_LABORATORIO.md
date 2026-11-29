@@ -286,7 +286,7 @@ Un solo dron recorre la pista con la misión completa (despegue, N a `z_E`, dete
 - [ ] En seco: "FSM a bordo: 1 · IDLE" en los dos, **sin alerta 10**, batería visible en la tarjeta: dron 1 ______ V, dron 2 ______ V (no despegar con menos de ~15.5 V).
 
 9a. **Cada dron solo** (Command Source = 1, solo el dron 1; el dron 2 con el intercambio de la etapa 7):
-- [ ] Después de Start, switch **`MPC Mode` = PID Backup**. Su `InitFcn` lo regresa a MPC en cada arranque. Hover 30 s.
+- [ ] Después de Start, switch **`MPC Mode` = PID Backup**. Su `InitFcn` lo regresa a MPC en cada arranque. Hover 30 s. **Nunca despegar con `MPC Mode` = MPC:** el MPC se activa en FSM 4, todavía en el piso. El 29-nov (`vuelo_031346`, pesos viejos) los dos drones oscilaron y el dron 1 se volteó (`HALLAZGOS_PC_LAB_23NOV.md`). Binario con los pesos reajustados: md5 `49c17ebf…`.
 - [ ] En vuelo, cambiar `MPC Mode` a **MPC**. Hover 30 s. Anotar la deriva ______ m y el error z ______ m.
 
 **SEGUIR si:** con MPC la deriva < 0.10 m, z ± 0.05 m, sin FSM 7, y no hay "enlace perdido" falso (alerta 9 sin causa). **NO SEGUIR si:** hay alerta 9 o 10 sin causa, o el hover con MPC es peor que con PID Backup. En ese caso, volar MPC con `MPC Mode` = PID Backup y anotar.
@@ -294,7 +294,7 @@ Un solo dron recorre la pista con la misión completa (despegue, N a `z_E`, dete
 9b. **Misión MPC sin apilarse:** home de R a ≥ 0.9 m en horizontal de cualquier tramo de la N, y sin anomalías.
 - [ ] DONE sin alertas, los dos en home.
 
-9c. **Misión MPC con anomalías (apilados):** E a 1.5 m pasa sobre R a 0.5 m.
+9c. **Misión MPC con anomalías (apilados):** E a 1.5 m pasa sobre R a 0.5 m. **En pausa desde el 29-nov:** con los pesos reajustados (robustos al retardo), el escape del dron sano cuando falla el de arriba no llega a `d_min_h` en simulación (4 pruebas de apilado fallan, ver `HALLAZGOS_PC_LAB_23NOV.md`).
 - [ ] Δz mín ______ m (debe ser **≥ 0.8 m**). Error z del dron de abajo durante el apilado ______ m.
 
 **SEGUIR si:** Δz ≥ 0.8 m, el de abajo no baja más de 0.10 m por el downwash y no hay FSM 7/8. **NO SEGUIR si:** el dron de abajo se hunde o se desestabiliza. En ese caso: **Takeoff/Land abajo**, anotar y no repetir apilados.

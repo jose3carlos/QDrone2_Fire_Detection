@@ -86,3 +86,53 @@ Pendiente: el deslizamiento hacia −x al despegar (hasta 48 cm en `vuelo_011052
 - `vuelo_022820`: **misión dual completa sin alertas**: TAKEOFF → HOVER_READY → MISSION → RETURN_HOME → LAND ALL → DONE, 6 detecciones (3 fuegos, 3 tomas, confianza 0.92-0.93) y 6 visitas, los dos aterrizaron en su home. Dron 1: 1 corte de 0.02 s en 155 s. Dron 2: 15 cortes de 0.02-0.06 s, todos al marcar en el borde de arriba (y ≈ 1.3, más allá de la envolvente por sobretiro). Separación mínima 1.08 m.
 - Localización confirmada: las 6 piezas estaban colocadas en las orillas de la arena, donde se detectaron (y ≈ ±1.5, x 1.21). Informe completo del vuelo: [`INFORME_VUELO_DUAL_29NOV.md`](INFORME_VUELO_DUAL_29NOV.md).
 - Pendientes: El guard empuja al respondedor hacia la esquina x ≈ 1.2, y ≈ 1.2 cuando el explorador pasa por el centro (llegó a (1.17, 1.20) sin perder el rastreo). `web/app/geo.py` `pivote_de_config` promedia los `bias_z` de los dos drones (−0.111 y −0.114 ya casi iguales; debería usar el de `camara.dron`).
+
+## 29-nov: primer vuelo MPC (`vuelo_031346`) y reajuste del MPC a bordo
+
+**Preparación.** `INICIAR_DUAL_MPC.bat`: tierra `QD2_MissionCtrl_Dual_MPC`, binario MPC (md5 `a6a1f340…`) en los dos drones. Prueba en seco (`vuelo_030605`): FSM a bordo IDLE en los dos, sin alerta 10, batería visible (16.47 / 16.38 V), START y LAND ALL con ack. Los dos drones rastreados y la tabla de objetivos vacía.
+
+**Vuelo `vuelo_031346` (03:13, switch `MPC Mode` = MPC desde el despegue).** Abortó con alerta 9 a los 10.3 s del START:
+
+| t desde START | Dron 1 (explorador) | Dron 2 (respondedor) |
+|---|---|---|
+| 0–7.7 s | rampa y deslizamiento hacia −x como siempre (−0.79 → −1.13 m) | igual (0.75 → 0.42 m) |
+| 7.1 s | despega con la consigna en 1.17 m (igual que en PID) | despega con la consigna en 0.75 m (igual que en PID) |
+| 7.8 s | FSM 4 (TAKEOFF_HEIGHT): **el MPC toma el control**, z = 0.14 m | FSM 4 |
+| 7.9–9.2 s | pitch +13° → **+33°** (en el piso) → −19° → **+40°** → −58°, roll hasta **−83°**: oscilación que crece cada ~0.4 s. Sube de 0.21 a 1.28 m en 0.6 s (~1.8 m/s) | sube a 0.64 m, FSM 5 a los 9.2 s |
+| 9.2–10.3 s | se voltea, cae y sale de la arena hacia −x (x = −2.0); pierde rastreo y enlace (`comm_ok` 0) → alerta 9 | ~1 s en hover a 0.7 m; después vx −0.55, +0.39, −3.1 m/s: la misma oscilación, más lenta; batería hasta 13.7 V |
+| 10.95 s | — | emergencia a bordo (FSM 7) → deshabilitado (FSM 9) |
+
+En la misión PID (`vuelo_022820`) el mismo tramo es suave: el dron 1 sube de 0.2 a 1.6 m en ~3 s con roll/pitch dentro de ±5°.
+
+**Signos verificados con el vuelo PID.** Regresión sobre `vuelo_022820` (dron 1 en hover): a_x = +6.2·pitch (corr. 0.83), a_y = −6.2·roll (corr. −0.80). Coincide con la convención del MPC (`v' = g·th`, `th_y = −roll`): no es un error de signo.
+
+**Causa.** Ganancia horizontal demasiado alta para el retardo real de actitud:
+- Con Q = [12 3 0], R = 4 y Rd = 20 (`qd2_mpc_build.m`), el LQR equivalente es 1.6 rad/m y 1.1 rad/(m/s). El PID del Equipo2 usa 0.47 y 0.63: el MPC era ~3.4× más agresivo en posición.
+- El modelo del MPC es de primer orden (0.12 s) **sin retardo**. La identificación con el vuelo real dio ~0.10 s de retardo puro, más la pose por WiFi y las transiciones 1 kHz ↔ 50 Hz.
+- Simulación (`qd2_mpc_position` + `qd2_quad_plant`, paso de 2 ms, PID a 1 kHz, MPC a 50 Hz, retardo puro solo en roll/pitch y 0.02 s en el empuje): el PID es estable hasta ~0.15 s y el MPC viejo entra en ciclo límite contra su cota (17–20°) desde 0.15 s. Eso explica que el PID vuele y el MPC no. En el dron real la cota efectiva es la saturación del COMMANDER (±45°) y terminó volteándose.
+- Además, el MPC se activa en FSM 4 con el dron casi en el piso: pidió 33° de pitch todavía apoyado.
+
+**Reajuste (`simulink_qdrone2/lib/qd2_mpc_build.m`).** Qxy [12 3 0] → **[1 1.5 0]**, Rxy 4 → **10**, Rdxy 20 → **40**, `att_max` 0.35 → **0.25 rad**. Eje z sin cambios. LQR equivalente: 0.30 rad/m, 0.48 rad/(m/s).
+
+En simulación con retardo (escenario 1 = hover con error de 0.3 m; escenario 2 = despegue como el del vuelo):
+
+| Pesos | estable hasta | inclinación máx. | asentamiento < 5 cm |
+|---|---|---|---|
+| PID del Equipo2 | ~0.15 s | 6–20° | 2.2–4.0 s |
+| MPC viejo | < 0.15 s (ciclo límite) | 15–20° | 0.9–1.4 s (sin retardo) |
+| **MPC nuevo** | **≥ 0.25 s** | 3–13° | 2.7–3.8 s |
+
+**Pruebas de la librería (R2022a, esta PC).** Antes del cambio: 66/70, con 4 incompletas por suposición (codegen) y 0 fallas. Después: fallan 4 pruebas de **falla con los drones apilados** (`test_falla_E_apilado`, `test_falla_landing_apilado`, `test_falla_enlace_perdido`, `test_trk_dual_mpc_apilado`):
+- Cuando el de arriba falla y cae, el de abajo debe estar a ≥ 0.85–0.9 m en horizontal al cruzarse.
+- Con el MPC viejo se apartaba ~1.0 m; con el nuevo solo 0.43–0.66 m, porque reacciona más lento.
+- Se probaron 6 juegos de pesos intermedios (hasta Q [4 3 0], LQR 0.93 rad/m): **ninguno** pasa esas 4 pruebas, y los más agresivos ya oscilan con 0.20 s de retardo.
+- Las pruebas no se cambiaron: marcan correctamente que **la Etapa 9c (misión MPC apilada con fallas) no es segura con un ajuste robusto al retardo**.
+- Para recuperarla habría que meter el retardo en el modelo del MPC (estado aumentado) o hacer más rápido el escape del dron sano.
+
+**Binario del dron.** Recompilado a las 04:02 sin descargarlo (GUIA_BUILD_QUARC_LAB §2.5, opción C): 361 464 bytes, md5 `49c17ebfa9b2bc76ed72a8d532778b65`. El código generado trae `att_max = 0.25`, `Rxy = 10`, `Rdxy = 40`. La tierra MPC no cambia (el protocolo es el mismo). El binario viejo se respaldó fuera del repo.
+
+**Próximo vuelo MPC (CHECKLIST Etapa 9a):**
+1. Un solo dron, con baterías cargadas.
+2. **`MPC Mode` = PID Backup para despegar.** Nunca despegar en MPC: el MPC se activa en FSM 4, todavía en el piso.
+3. Ya en hover estable, cambiar a MPC con la mano en el switch. Si oscila, regresar a PID Backup de inmediato.
+4. Revisar el dron 1: se volteó y cayó cerca de x = −2 m.
