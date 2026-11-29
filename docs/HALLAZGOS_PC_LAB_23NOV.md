@@ -398,3 +398,20 @@ A petición del usuario:
   - **falta comprobarlo en el primer lanzamiento**: el switch debe decir PID Backup, y en `…RespuestaMPC.mat` el despegue debe salir con `mpc_status` = 4.
 - **Versión del MPC:** se vuela otra vez la de F0 = 5.9 N (binario `3ca89ed2…`, la de la misión `vuelo_060324`). La versión con F0 = 15.7 N quedó guardada fuera del repo en `Equipo2\versiones_guardadas\2026-11-29_F0_15p7\`: parche, binario `16c924ff…` y `LEEME.md` para volver a ella.
 - `version_control` regresó a PID en `estacion_dual.json` (igual que en el repo), así que `INICIAR_DUAL.bat` propone PID por omisión.
+
+### 29-nov 15:35: el Team3 recalibró OptiTrack y el dron 1 dejó de rastrearse
+
+A las 15:33 se lanzó el dual PID con la calibración del 20-nov (`archivo_cal` vacío) y **el dron 1 se rastreó solo el 1 % del tiempo** en 20 s ("Esperando OptiTrack"); el dron 2, el 100 %.
+
+**Causa.** A las 13:43 el Team3 había recalibrado el sistema (wanding y ground plane). Su archivo es `Documents\OptiTrack\Session 2026-11-29_Team3\Calibration Exceptional (MeanErr 0.505 mm) 2026-11-29 1.cal`.
+
+**Solución.** `optitrack.archivo_cal` de `estacion_dual.json` apunta a esa calibración. Se relanzó (15:37) y **los dos drones quedaron al 100 % en 25 s, sin cortes**. Las posiciones no cambiaron con el ground plane nuevo:
+
+| Dron | x | y | z | yaw |
+|---|---|---|---|---|
+| 1 | −0.975 | 0.060 | 0.000 | 0.006 |
+| 2 | 0.743 | −0.056 | 0.000 | −0.068 |
+
+Así que los `bias_z` siguen sirviendo.
+
+**Regla:** si otro equipo recalibra, hay que usar su calibración más reciente; la vieja deja de corresponder a las cámaras. El solo explorador (`estacion.json`) no se cambió.
