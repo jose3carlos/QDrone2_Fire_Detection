@@ -37,8 +37,30 @@ t0 = tic;
 qc_build_model(mdl);
 fprintf('Build OK en %.0f s. Conectando y arrancando (Monitor & Tune)...\n', toc(t0));
 qc_start_model(mdl, 'external');
+if strcmpi(modo, 'mpc')
+    mpc_mode_pid_backup(mdl);               % 29-nov: despegar siempre en PID Backup
+end
 fprintf(['\nModelo de tierra corriendo. El tiempo T= de Simulink debe avanzar.\n' ...
     'NO guardes el modelo. Para detenerlo: Stop en la pestana HARDWARE (nunca con un dron en el aire).\n']);
+end
+
+function mpc_mode_pid_backup(mdl)
+%MPC_MODE_PID_BACKUP Deja el switch MPC Mode en PID Backup con el modelo ya corriendo (external mode).
+%   Su InitFcn (set_param(gcb,'sw','0')) lo regresa a MPC en cada arranque, y despegar con MPC volteo al
+%   dron 1 dos veces el 29-nov. sw = '1' es la entrada de arriba (PID Backup, valor 0). Con el modelo
+%   conectado, el cambio llega a tierra igual que al hacer doble clic en el switch. Pasar a MPC sigue siendo
+%   a mano, con los dos drones en HOVER_READY.
+b = find_system(mdl, 'LookUnderMasks', 'all', 'Name', 'MPC Mode');
+if isempty(b)
+    warning('iniciar_tierra_lab:mpcmode', 'No encontre el switch MPC Mode: ponlo en PID Backup a mano.');
+    return;
+end
+try
+    set_param(b{1}, 'sw', '1');
+    fprintf('\nMPC Mode = PID Backup (sw = %s). Pasa a MPC a mano con los dos drones en HOVER_READY.\n', get_param(b{1}, 'sw'));
+catch e
+    warning('iniciar_tierra_lab:mpcmode', 'No se pudo poner MPC Mode en PID Backup (%s): hazlo a mano.', e.message);
+end
 end
 
 function registrar_respuesta_mpc(mdl)

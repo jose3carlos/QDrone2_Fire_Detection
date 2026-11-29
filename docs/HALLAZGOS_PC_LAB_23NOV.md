@@ -382,3 +382,19 @@ Probado con `-Revisar` en la PC del lab:
 - opción MPC (la por omisión, porque la última fue MPC) → tierra `_MPC` y binario `QD2_DroneStack_MPC` en los dos drones;
 - `-Modo dual` con la config en MPC → avisa y propone volver a PID, con el binario PID del Equipo2;
 - en los dos casos `estacion_dual.json` quedó idéntico.
+
+### 29-nov: los lanzadores arrancan limpio y el MPC arranca en PID Backup
+
+A petición del usuario:
+
+- **Limpieza al inicio de todos los `INICIAR_*.bat`** (`iniciar_lab.ps1`, sección "1b"):
+  - se cierran solos el modelo de tierra que haya quedado corriendo (`quarc_run -q -t tcpip://localhost:17000 <modelo>.rt-win64`, con `Stop-Process` como respaldo), **todos los MATLAB**, la estación web (`app.server` / `iniciar_web.bat`) y los `quarc_run` colgados de esta PC;
+  - después el lanzador abre su propio MATLAB, que compila y conecta el Simulink del modo elegido;
+  - seguridad: si la estación reporta un dron en el aire (z > 0.2 m y rastreado), no se cierra nada y el lanzador sale;
+  - con `-Revisar` solo se lista lo que se cerraría. Probado así con un MATLAB y la estación de la misión de las 06:03 abiertos: los listó y no cerró nada.
+- **MPC Mode en PID Backup al arrancar la tierra MPC** (`iniciar_tierra_lab.m`, `mpc_mode_pid_backup`):
+  - es un Manual Switch: `sw = '1'` es la entrada de arriba (PID Backup) y su `InitFcn` lo pone en `'0'` (MPC) en cada arranque;
+  - se cambia con `set_param` después de `qc_start_model`, ya conectado en external mode, igual que el doble clic;
+  - **falta comprobarlo en el primer lanzamiento**: el switch debe decir PID Backup, y en `…RespuestaMPC.mat` el despegue debe salir con `mpc_status` = 4.
+- **Versión del MPC:** se vuela otra vez la de F0 = 5.9 N (binario `3ca89ed2…`, la de la misión `vuelo_060324`). La versión con F0 = 15.7 N quedó guardada fuera del repo en `Equipo2\versiones_guardadas\2026-11-29_F0_15p7\`: parche, binario `16c924ff…` y `LEEME.md` para volver a ella.
+- `version_control` regresó a PID en `estacion_dual.json` (igual que en el repo), así que `INICIAR_DUAL.bat` propone PID por omisión.

@@ -132,7 +132,70 @@ while (Get-Process Motive -ErrorAction SilentlyContinue) {
 
 $hijos = @()
 if ($tm) { $hijos = @(Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq $tm.ProcessId -and $_.Name -ne 'conhost.exe' }) }
-$ajenos = @($hijos | Where-Object { $_.Name -notlike 'QD2_MissionCtrl_Dual_*' })
+
+# ------------------------------------------------------------------ 1b) limpieza (29-nov)
+# Cada lanzamiento arranca limpio: se cierran solos el modelo de tierra que haya quedado corriendo (de cualquier
+# modo), todos los MATLAB abiertos, la estacion web y los quarc_run colgados de esta PC. Asi el MATLAB que abre
+# este lanzador es el unico y compila el Simulink del modo pedido. Seguridad: si la estacion ve un dron en el aire
+# (z > 0.2 m y rastreado) no se cierra nada. Lo que no se haya guardado en esos MATLAB se pierde.
+Escribir-Titulo 'Limpieza: cerrar lo que quedo abierto'
+$urlEst = "http://127.0.0.1:$puertoWeb"
+$enAire = @()
+if ((Escuchando @($puertoWeb)).Count) {
+    try {
+        $e0 = Invoke-RestMethod "$urlEst/api/estado" -TimeoutSec 5
+        foreach ($pd in $e0.tel.drones.PSObject.Properties) {
+            if ($pd.Value.tracked -and [double]$pd.Value.z -gt 0.2) { $enAire += $pd.Name }
+        }
+    } catch { }
+}
+if ($enAire.Count) {
+    Write-Host ('Dron(es) ' + ($enAire -join ', ') + ' en el aire segun la estacion: NO se cierra nada. Aterriza (LAND ALL) y vuelve a correr este lanzador.') -ForegroundColor Red
+    if (-not $Revisar) { Read-Host 'Enter para salir'; exit 1 }
+}
+$dirTierra = Join-Path $raiz 'simulink_qdrone2\versiones\R2022a'
+$modsTierra = @($hijos | Where-Object { $_.Name -like 'QD2_MissionCtrl*' })
+$mls = @(Get-Process MATLAB -ErrorAction SilentlyContinue)
+$est = @(Get-CimInstance Win32_Process | Where-Object { ($_.Name -match '^(python|cmd)\.exe$') -and ($_.CommandLine -match 'app\.server|iniciar_web\.bat') })
+$qrs = @(Get-Process quarc_run -ErrorAction SilentlyContinue)
+if (-not ($modsTierra.Count + $mls.Count + $est.Count + $qrs.Count)) { Write-Host 'Nada que cerrar.' -ForegroundColor Green }
+foreach ($m in $modsTierra) {
+    if ($Revisar) { Write-Host ('[revisar] detendria el modelo de tierra ' + $m.Name + ' (quarc_run -q)') -ForegroundColor DarkGray; continue }
+    Write-Host ('Deteniendo el modelo de tierra ' + $m.Name + '...')
+    Push-Location $dirTierra
+    try { & $quarcRun -q -t 'tcpip://localhost:17000' $m.Name } catch { } finally { Pop-Location }
+    $lim = (Get-Date).AddSeconds(20)
+    while ((Get-Process -Id $m.ProcessId -ErrorAction SilentlyContinue) -and (Get-Date) -lt $lim) { Start-Sleep -Milliseconds 500 }
+    if (Get-Process -Id $m.ProcessId -ErrorAction SilentlyContinue) {
+        try { Stop-Process -Id $m.ProcessId -Force -ErrorAction Stop } catch {
+            Write-Host ('No se pudo detener ' + $m.Name + ': Stop en la bandeja de QUARC, o en PowerShell como ADMINISTRADOR: Stop-Process -Id ' + $m.ProcessId + ' -Force') -ForegroundColor Red
+            Read-Host 'Enter cuando este detenido'
+        }
+    }
+}
+if ($mls.Count) {
+    if ($Revisar) { Write-Host ('[revisar] cerraria ' + $mls.Count + ' MATLAB (PID ' + (($mls | ForEach-Object { $_.Id }) -join ', ') + ')') -ForegroundColor DarkGray }
+    else {
+        Write-Host ('Cerrando ' + $mls.Count + ' MATLAB abierto(s)...')
+        $mls | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+        Start-Sleep -Seconds 2
+    }
+}
+if ($est.Count) {
+    if ($Revisar) { Write-Host ('[revisar] cerraria la estacion web (' + $est.Count + ' procesos)') -ForegroundColor DarkGray }
+    else { Write-Host 'Cerrando la estacion web anterior...'; $est | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }
+}
+if ($qrs.Count) {
+    if ($Revisar) { Write-Host ('[revisar] cerraria ' + $qrs.Count + ' quarc_run colgado(s) de esta PC') -ForegroundColor DarkGray }
+    else { $qrs | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue } }
+}
+if (-not $Revisar) {
+    $lim = (Get-Date).AddSeconds(15)
+    while ((Escuchando @(18001, 18002, [int]$cfg.red.puerto_puente, $puertoWeb)).Count -and (Get-Date) -lt $lim) { Start-Sleep -Milliseconds 500 }
+    $hijos = @()
+    if ($tm) { $hijos = @(Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq $tm.ProcessId -and $_.Name -ne 'conhost.exe' }) }
+}
+$ajenos = @($hijos | Where-Object { $_.Name -notlike 'QD2_MissionCtrl*' })
 if ($ajenos.Count) {
     Write-Host 'OJO: hay otros modelos QUARC corriendo (pueden tener las camaras OptiTrack o los puertos):' -ForegroundColor Yellow
     $ajenos | ForEach-Object { Write-Host ("  {0} (PID {1})" -f $_.Name, $_.ProcessId) }
@@ -257,7 +320,7 @@ Write-Host '- UI: ABORT (regresa a home) o LAND ALL. Sin estacion o red -> PAUSE
 Write-Host '- E-Stop corta motores: el dron CAE. Nunca bajar Arm para aterrizar ni Stop de tierra en el aire.'
 Write-Host '- auto_land = false: al terminar, el dron espera en hover hasta LAND ALL.'
 if ($Modo -eq 'mpc') {
-    Write-Host '- MPC: en Simulink el switch MPC Mode arranca en MPC (su InitFcn); para el primer hover de cada dron ponlo en PID Backup y cambialo a MPC ya en el aire (CHECKLIST Etapa 9a).'
+    Write-Host '- MPC: iniciar_tierra_lab deja el switch MPC Mode en PID Backup al arrancar (su InitFcn lo pondria en MPC). Despega asi y pasalo a MPC a mano con los dos drones en HOVER_READY. Revisa en Simulink que diga PID Backup antes de START.'
     Write-Host '- En la tarjeta de cada dron: FSM a bordo 1 IDLE, sin alerta 10 y bateria visible (no despegar con menos de ~15.5 V).'
 }
 if ($esDual) {
