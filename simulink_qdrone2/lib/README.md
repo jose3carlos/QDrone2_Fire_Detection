@@ -208,6 +208,8 @@ Un solo QDrone (`ds`) hace la misión del explorador; el otro (`da = 3 - ds`, "a
 - **Horizonte y costo.** `N = 20`, con costo terminal de Riccati.
 - **Pesos horizontales (29-nov-2026).** Q = [1 1.5 0], R = 10, Rd = 40 (LQR equivalente 0.30 rad/m). Antes eran [12 3 0], 4 y 20 (1.6 rad/m), y en el primer vuelo real (`vuelo_031346`) oscilaron hasta voltear el dron 1. Detalle en `docs/HALLAZGOS_PC_LAB_23NOV.md`.
 - **Cotas.** Roll/pitch ±0.25 rad (antes ±0.35); empuje entre 5 y 30 N.
+- **Observador horizontal (29-nov-2026).** Por eje, v' = g·th + d con la actitud medida; polo doble a 2 rad/s (`w_obs_xy`), |d| ≤ 1.5 m/s². El MPC trabaja en desviación de th_ss = −d/g (|th_ss| ≤ 0.5·`att_max`), así que no queda error permanente en x-y. `p.mpc.usar_obs_xy = 0` lo apaga (cuenta idéntica a la de antes).
+- **Sesgo de actitud (29-nov-2026).** El estabilizador real deja ~2° entre la actitud pedida y la medida, y eso el observador anterior no lo ve. `b_att_hat` = actitud medida − primer orden de los comandos mandados (`att_aplicado`), filtrado con `tau_bias_att` = 3 s y limitado a ±0.1 rad. Se manda la actitud deseada menos `b_att_hat`, limitada a ±`att_max`. `p.mpc.usar_bias_att = 0` lo apaga.
 - **Solver.** FISTA con 40 iteraciones fijas por eje, reinicio adaptativo y arranque en caliente.
 - **Eje z.**
   - Observador de perturbación con polo doble a 6 rad/s.

@@ -43,6 +43,12 @@ w_obs = 6.0;      % rad/s, polo doble del observador de perturbación
 lam0  = exp(-w_obs*Ts);
 l1    = 2 - 2*lam0;
 l2    = (lam0^2 - 1 + l1)/Ts;
+% Observador horizontal (29-nov-2026): mismo esquema que el de z, polo doble
+% más lento para no quitar margen frente al retardo de actitud.
+w_obs_xy = 2.0;   % rad/s
+lamxy = exp(-w_obs_xy*Ts);
+l1xy  = 2 - 2*lamxy;
+l2xy  = (lamxy^2 - 1 + l1xy)/Ts;
 
 % ---------------- Eje horizontal -----------------------------------------
 Ac = [0 1 0; 0 0 g; 0 0 -1/tau];
@@ -80,6 +86,14 @@ m.obs_l2  = l2;
 m.d_max   = 6.0;       % m/s^2, saturación de la perturbación estimada
 m.usar_ff = 1;         % feedforward de downwash con la pose del otro dron
 m.usar_obs = 1;        % observador de perturbación (offset-free)
+m.w_obs_xy  = w_obs_xy;
+m.obs_xy_l1 = l1xy;
+m.obs_xy_l2 = l2xy;
+m.d_max_xy  = 1.5;     % m/s^2 (~9 deg de inclinación de equilibrio)
+m.usar_obs_xy = 1;     % observador horizontal (offset-free en x-y, 29-nov)
+m.usar_bias_att = 1;   % estimación del sesgo de actitud (comando vs medida, 29-nov)
+m.tau_bias_att  = 3.0; % s, filtro del sesgo (lento frente al lazo de posición)
+m.b_max_att     = 0.10; % rad (~5.7 deg)
 m.usar_att_medida = 1; % 1 = usa roll/pitch estimados del dron como estado
 m.masa = masa;
 m.g    = g;

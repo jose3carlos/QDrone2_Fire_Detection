@@ -136,3 +136,95 @@ En simulación con retardo (escenario 1 = hover con error de 0.3 m; escenario 2 
 2. **`MPC Mode` = PID Backup para despegar.** Nunca despegar en MPC: el MPC se activa en FSM 4, todavía en el piso.
 3. Ya en hover estable, cambiar a MPC con la mano en el switch. Si oscila, regresar a PID Backup de inmediato.
 4. Revisar el dron 1: se volteó y cayó cerca de x = −2 m.
+
+### 29-nov 04:10: hover 9a con el MPC reajustado (dron 1)
+
+Binario nuevo (md5 `49c17ebf…`), Command Source = 1, despegue en PID Backup y cambio a MPC en el aire; aterrizó el usuario con Takeoff/Land (AUTOLAND a bordo, sin alertas). En modo manual no hay START, así que no hay caja negra: los datos salen del log de tierra `saved_data/QD2_MissionCtrl_Dual_MPC/log_29-Nov-2026_04-08-29_MissionDual.mat` (los mismos 64 campos de la telemetría, a 50 Hz).
+
+- 34.5 s en el aire a 1.0 m. Despegue con el deslizamiento de siempre (0.42 m hacia −x, pitch hasta 9.6°); a los 3 s ya estaba a 0.12 m de su consigna.
+- El cambio a MPC no llega en la telemetría. Se **infiere** a los ~9.7 s del despegue: el error en z pasa de un sobrepaso que bajaba despacio (+0.03 m, integrador del PID) a ~0 de golpe (observador del MPC) y el error en x cambia de −0.05 a −0.15 m en 1 s.
+
+| Fase | duración | error xy medio (máx.) | error z medio (rms) | roll / pitch máx. |
+|---|---|---|---|---|
+| PID Backup (t+4 a t+9.5 s) | 5.5 s | 0.070 m (0.082) | +0.058 m (0.062) | 0.5° / 0.8° |
+| **MPC (t+11 a t+32.5 s)** | 21.5 s | 0.124 m (0.150) | −0.002 m (0.007) | 1.1° / 1.3° |
+
+- **Sin oscilación**: roll y pitch dentro de ±1.3° todo el tramo MPC (en `vuelo_031346`, con los pesos viejos, llegaron a 40–83°). z mucho mejor que con el PID.
+- **Pendiente**: el MPC deja un error constante en x de −0.11 m (y −0.04 m): el MPC horizontal no tiene acción integral ni observador de perturbación (solo z lo tiene). Con el criterio de la Etapa 9a (deriva < 0.10 m) queda justo afuera. Opción: un observador de perturbación en x-y como el de z.
+
+### 29-nov 04:30: observador de perturbación horizontal en el MPC
+
+Para quitar el error constante en x del hover 9a (−0.11 m) se agregó en `qd2_mpc_position.m` un observador por eje, igual al de z:
+- Modelo: v' = g·th + d, con d constante y la actitud medida del paso anterior.
+- Polo doble en `w_obs_xy` = 2 rad/s, más lento que el de z (6 rad/s) para no quitar margen frente al retardo. Estimación limitada a ±1.5 m/s² (`d_max_xy`).
+- El MPC trabaja en desviación del ángulo de equilibrio th_ss = −d/g, limitado a ±0.5·`att_max`, y así queda sin error permanente.
+- Se apaga con `p.mpc.usar_obs_xy = 0`; apagado, la cuenta es exactamente la de antes.
+
+Simulación (mismo arnés con retardo, escenarios de hover y de despegue, retardo 0.06–0.25 s):
+
+| Caso | sin observador | con observador |
+|---|---|---|
+| Sin perturbación | estable hasta 0.25 s | igual: estable hasta 0.25 s, mismo asentamiento |
+| Fuerza constante [0.2, −0.1] N | error fijo 0.080 m | **0.000 m** en ~2.1 s |
+| La misma fuerza y el dron solo da el 65 % de la inclinación pedida | 0.110 m | 0.030 m |
+
+Pruebas de la librería: 62/70, como con el reajuste solo; fallan las mismas 4 de falla apilada (ahora 0.43–0.55 m, siguen bajo 0.85–0.9 m), y 4 se saltan por suposición de entorno (codegen). Dos pruebas comparan contra versiones viejas de la librería (`test_trk_dual_identico_base`, `test_envolvente_sin_claves_igual`). Se ajustaron para comparar con `usar_obs_xy = 0`, que da la cuenta vieja, y pasan.
+
+Binario del dron recompilado a las 04:26 sin descargarlo: 361 392 bytes, md5 `8a426671a6107e3aa487e8fcfe88fea4`. El anterior (`49c17ebf…`, sin observador) se respaldó fuera del repo. Se voló a las 04:31 (siguiente apartado): **no quitó el error**, y eso llevó al estimador de sesgo de actitud.
+
+### 29-nov 04:31: hover 9a con el observador xy, y sesgo de actitud del estabilizador
+
+**Vuelo (binario `8a426671…`, dron 1, Command Source = 1).** Duró 39.9 s en el aire. Se despegó en PID Backup y se cambió a MPC a los ~10 s (dato inferido por el salto en z). El usuario aterrizó con Takeoff/Land. Log de tierra: `log_29-Nov-2026_04-29-24_MissionDual.mat`.
+- Estable otra vez: roll y pitch dentro de ±1.3°, z ±1 cm con MPC.
+- **El error en x siguió ahí: −0.12 a −0.15 m durante ~27 s en MPC**, cuando en simulación el observador lo quitaba en ~2 s.
+
+**Diagnóstico.**
+- El log de tierra a 1 kHz (`..._MissionCtrl.mat`, filas 2–19 = consigna, pose medida, enlace, joystick y plan) muestra que al dron le llegan la consigna (x = −1.281 m) y la pose (x = −1.414 m) iguales a la telemetría: el dron recibe el error de −0.13 m.
+- `quarc_run -r` descarga el ejecutable cada vez (documentación de QUARC), así que voló el binario nuevo.
+- Lo que explica el error: en los dos hovers, con el dron quieto y desplazado, **el pitch medido promedia −0.06° y el roll −0.33°**, aunque el MPC (ganancia ~0.30 rad/m) debería estar pidiendo ~+2° de pitch para corregir 0.13 m.
+- El estabilizador no lleva la actitud al comando: hay un **sesgo de ~2° entre la actitud pedida y la medida**.
+- El observador de aceleración no lo puede ver, porque con pitch medido ≈ 0 y velocidad 0 la dinámica cuadra (d ≈ 0).
+- En la fase PID pasa lo mismo (error −0.05 a −0.10 m): el integrador xy del PID es muy chico (Ki 0.01).
+
+**Estimador de sesgo de actitud (`qd2_mpc_position.m`).**
+- Compara la actitud medida con la respuesta de primer orden (`tau_att`) a los comandos que se mandaron (`att_aplicado`) y filtra la diferencia con `tau_bias_att` = 3 s, limitada a ±0.1 rad (`b_max_att`).
+- El MPC sigue calculando la actitud que quiere lograr; lo que se manda es esa menos el sesgo estimado, limitado a ±`att_max`.
+- Al arrancar (despegue o cambio de PID a MPC), `att_aplicado` empieza en la actitud medida, para no confundir la inclinación inicial con un sesgo.
+- `p.mpc.usar_bias_att = 0` lo apaga, y apagado da la cuenta de antes.
+
+**Simulación** (la planta sigue al comando + un sesgo de −2.3° en pitch y −1° en roll; retardo de 0.06 a 0.25 s):
+
+| Caso | sin nada | solo observador xy | observador + sesgo |
+|---|---|---|---|
+| Sin perturbación | 0.000 m | 0.000 m | 0.000 m (misma robustez) |
+| Sesgo de actitud | **0.161 m** | **0.161 m** (como en el vuelo) | **0.000 m** en ~5.5 s, sesgo estimado −2.3° / +1° |
+| Sesgo + fuerza [0.2, −0.1] N | 0.081 m | 0.161 m | 0.000 m |
+
+**Pruebas.** `test_mpc_unitario` pasa (el comando enviado no rebasa `att_max`). Las dos pruebas contra versiones viejas de la librería apagan también `usar_bias_att` y pasan.
+
+**Binario.** Recompilado a las 04:46 sin descargarlo: 361 576 bytes, md5 `3ca89ed2df17b909485f2dfa5833c111`. El código generado trae `usar_bias_att = 1`, `tau_bias_att = 3`, `b_max_att = 0.1`. El anterior (`8a426671…`) se respaldó fuera del repo.
+
+Se voló a las 04:59 (siguiente apartado): **funcionó**.
+
+### 29-nov 04:59: hover 9a con el estimador de sesgo — Etapa 9a cumplida
+
+Binario `3ca89ed2…`, dron 1, Command Source = 1. Duró 47.2 s en el aire. Despegue en PID Backup y cambio a MPC a los ~9 s (inferido por el salto en z); terminó con AUTOLAND a bordo. Log de tierra: `saved_data/QD2_MissionCtrl_Dual_MPC/log_29-Nov-2026_04-58-12_MissionDual.mat`. La batería arrancó en 15.47 V en reposo, ~14.2–14.5 V en el aire.
+
+| Fase | error xy medio (máx.) | error x / y medio | error z medio (rms) | roll / pitch máx. |
+|---|---|---|---|---|
+| PID Backup (t+4 a t+9 s) | 0.122 m (0.144) | −0.109 / −0.053 m | +0.065 m (0.069) | 0.4° / 0.6° |
+| MPC transitorio (t+9 a t+16 s) | 0.107 m (0.179) | −0.100 / −0.035 m | +0.009 m (0.012) | 0.9° / 2.3° |
+| **MPC asentado (t+16 a t+45.5 s)** | **0.030 m (0.072)** | **−0.017 / −0.015 m** | **+0.003 m (0.007)** | 1.8° / 1.2° |
+
+- El error en x, que con el PID y con el MPC anterior se quedaba en −0.10 a −0.15 m, **bajó a menos de 5 cm a los ~5.7 s del cambio** (t+14.7 s) y se mantuvo en 1–2 cm unos 20 s. Hacia el final subió a 5–6 cm por un rato y volvió a bajar.
+- Criterio de la Etapa 9a (deriva < 0.10 m, z ± 0.05 m, sin FSM 7 ni alertas): **cumplido**.
+
+Comparación de los tres hovers 9a con MPC (mismo dron, misma consigna):
+
+| Binario | error xy medio en MPC | error z rms |
+|---|---|---|
+| `49c17ebf…` (pesos nuevos) | 0.124 m | 0.007 m |
+| `8a426671…` (+ observador xy) | ~0.13 m | ~0.01 m |
+| **`3ca89ed2…` (+ sesgo de actitud)** | **0.030 m** | **0.007 m** |
+
+Siguiente: Etapa 9b (misión MPC dual sin apilarse), con baterías cargadas y despegue en PID Backup. La 9c sigue en pausa.

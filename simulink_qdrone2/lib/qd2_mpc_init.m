@@ -16,4 +16,10 @@ mst.d_hat = 0;            % perturbación vertical estimada (m/s^2)
 mst.a_cmd_prev = 0;       % aceleración vertical comandada en el paso anterior
 mst.a_ff_prev  = 0;       % feedforward de downwash usado en el paso anterior
 mst.att_model = [0 0];    % [th_x th_y] del modelo si no hay actitud medida
+mst.init_xy   = 0;        % observador horizontal (29-nov): 0 = arrancar en el próximo paso
+mst.v_xy_hat  = [0 0];    % [vx vy] estimadas (horizon frame)
+mst.d_xy_hat  = [0 0];    % perturbación horizontal estimada (m/s^2, horizon frame)
+mst.th_xy_prev = [0 0];   % [th_x th_y] medidos en el paso anterior
+mst.b_att_hat  = [0 0];   % sesgo de actitud estimado [th_x th_y] (rad): medida - modelo
+mst.att_aplicado = [0 0]; % primer orden de los comandos MANDADOS (con la corrección del sesgo)
 end

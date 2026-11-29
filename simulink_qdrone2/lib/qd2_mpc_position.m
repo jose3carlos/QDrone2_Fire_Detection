@@ -39,6 +39,7 @@ info.T_vert = p.T_trim;
 if any(~isfinite(x_est(1:9))) || any(~isfinite(ref(1:4)))
     u = [p.T_trim; 0; 0; 0; 2];
     mst.init = 0;
+    mst.init_xy = 0;
     return;
 end
 
@@ -76,18 +77,55 @@ else
     thx = mst.att_model(1);
     thy = mst.att_model(2);
 end
+% Observador de perturbación horizontal (29-nov-2026, tras el hover 9a con
+% error constante de ~0.11 m en x): por eje, v' = g*th + d con d constante.
+% Usa la actitud MEDIDA del paso anterior. El MPC trabaja en desviación del
+% ángulo de equilibrio th_ss = -d/g (offset-free): con d estimado, la consigna
+% deja de tener error permanente. Más lento que el de z (w_obs_xy) para no
+% quitar margen frente al retardo de actitud.
+if mst.init_xy == 0
+    mst.v_xy_hat = [vxh vyh];
+    mst.att_aplicado = [thx thy];   % la inclinación al arrancar no es sesgo
+    mst.init_xy = 1;
+else
+    v_pred = mst.v_xy_hat + Ts*(m.g*mst.th_xy_prev + mst.d_xy_hat);
+    e = [vxh vyh] - v_pred;
+    mst.v_xy_hat = v_pred + m.obs_xy_l1*e;
+    mst.d_xy_hat = mst.d_xy_hat + m.obs_xy_l2*e;
+    mst.d_xy_hat = min(max(mst.d_xy_hat, -m.d_max_xy), m.d_max_xy);
+end
+mst.th_xy_prev = [thx thy];
+if m.usar_obs_xy < 0.5
+    mst.d_xy_hat = [0 0];
+end
+th_ss = min(max(-mst.d_xy_hat/m.g, -0.5*m.att_max), 0.5*m.att_max);
+% Sesgo de actitud (29-nov-2026, hover 9a con el observador: el dron quedó
+% quieto a -0.13 m en x con pitch MEDIDO ~0 mientras el MPC pedía ~+2 deg; el
+% estabilizador no lleva la actitud al comando y el observador de arriba no lo
+% ve). b = actitud medida - respuesta de primer orden a lo que se mandó,
+% filtrado lento (tau_bias_att). Los comandos que salen se corrigen con -b.
+if m.usar_bias_att > 0.5 && m.usar_att_medida > 0.5
+    eb = [thx thy] - mst.att_aplicado;
+    mst.b_att_hat = mst.b_att_hat + (Ts/m.tau_bias_att)*(eb - mst.b_att_hat);
+    mst.b_att_hat = min(max(mst.b_att_hat, -m.b_max_att), m.b_max_att);
+else
+    mst.b_att_hat = [0 0];
+end
+
 lb = -m.att_max*ones(N,1);
 ub =  m.att_max*ones(N,1);
 
-fx = m.Fxy*[pxh; vxh; thx];
-fx(1) = fx(1) - m.Rdxy*mst.ux_prev;
-U0 = [mst.Ux(2:N); mst.Ux(N)];
-[Ux, rx] = fista(m.Hxy, fx, lb, ub, U0, m.Lxy, m.n_iter);
+fx = m.Fxy*[pxh; vxh; thx - th_ss(1)];
+fx(1) = fx(1) - m.Rdxy*(mst.ux_prev - th_ss(1));
+U0 = [mst.Ux(2:N); mst.Ux(N)] - th_ss(1);
+[Ux, rx] = fista(m.Hxy, fx, lb - th_ss(1), ub - th_ss(1), U0, m.Lxy, m.n_iter);
+Ux = Ux + th_ss(1);
 
-fy = m.Fxy*[pyh; vyh; thy];
-fy(1) = fy(1) - m.Rdxy*mst.uy_prev;
-U0 = [mst.Uy(2:N); mst.Uy(N)];
-[Uy, ry] = fista(m.Hxy, fy, lb, ub, U0, m.Lxy, m.n_iter);
+fy = m.Fxy*[pyh; vyh; thy - th_ss(2)];
+fy(1) = fy(1) - m.Rdxy*(mst.uy_prev - th_ss(2));
+U0 = [mst.Uy(2:N); mst.Uy(N)] - th_ss(2);
+[Uy, ry] = fista(m.Hxy, fy, lb - th_ss(2), ub - th_ss(2), U0, m.Lxy, m.n_iter);
+Uy = Uy + th_ss(2);
 
 % ---------------- Eje vertical -------------------------------------------
 dk = zeros(N,1);
@@ -115,8 +153,11 @@ U0 = [mst.Uz(2:N); mst.Uz(N)];
 [Uz, rz] = fista(m.Hz, fz, lbz, ubz, U0, m.Lz, m.n_iter);
 
 % ---------------- Comandos -------------------------------------------------
-pitch_c = Ux(1);
-roll_c  = -Uy(1);
+% Ux/Uy son la actitud que se quiere lograr; se manda esa menos el sesgo
+% estimado (b_att_hat = 0 si usar_bias_att = 0: igual que antes).
+u_aplicado = min(max([Ux(1) Uy(1)] - mst.b_att_hat, -m.att_max), m.att_max);
+pitch_c = u_aplicado(1);
+roll_c  = -u_aplicado(2);
 T_vert  = p.T_trim + Uz(1) - masa*dk(1);
 cinc = max(cos(phi)*cos(th), 0.5);
 T = min(max(T_vert/cinc, m.T_min), m.T_max);
@@ -130,6 +171,7 @@ mst.a_cmd_prev = T*cinc/masa - p.g;
 mst.a_ff_prev = a_ff0;
 al = Ts/m.tau_att;
 mst.att_model = mst.att_model + al*([Ux(1) Uy(1)] - mst.att_model);
+mst.att_aplicado = mst.att_aplicado + al*(u_aplicado - mst.att_aplicado);
 
 status = 0;
 if rx > m.tol_kkt || ry > m.tol_kkt || rz > 10*m.tol_kkt

@@ -2237,6 +2237,11 @@ ops = {struct('version', 1, 'objetivos', [0 1.2; 0.5 0.5; -0.4 -1.2], 'duplicado
 % p.env_x / p.env_y, que el qd2_params de la base no tiene
 for j = 1:numel(ops)
     if ~isfield(ops{j}, 'p'), ops{j}.p = qd2_params(); end
+    % 29-nov-2026: el observador horizontal y el sesgo de actitud del MPC
+    % (usar_obs_xy, usar_bias_att) no existen en la base; apagados,
+    % qd2_mpc_position hace exactamente la cuenta de antes.
+    ops{j}.p.mpc.usar_obs_xy = 0;
+    ops{j}.p.mpc.usar_bias_att = 0;
 end
 campos = {'estado', 'sp', 'sp_mision', 'arm', 'takeoff', 'pos', 'alerta', 'guard', 'y64', 'falla', 'falla_fase', 'escape', 'fsm'};
 Ln = cell(size(ops));
@@ -2859,6 +2864,11 @@ ops = {struct('version', 1, 'objetivos', [0.2 1.45; 1.45 -1.45; -0.4 -1.2], 't_f
 % p.env_x / p.env_y, que el qd2_params de la base no tiene
 for j = 1:numel(ops)
     if ~isfield(ops{j}, 'p'), ops{j}.p = qd2_params(); end
+    % 29-nov-2026: el observador horizontal y el sesgo de actitud del MPC
+    % (usar_obs_xy, usar_bias_att) no existen en la base; apagados,
+    % qd2_mpc_position hace exactamente la cuenta de antes.
+    ops{j}.p.mpc.usar_obs_xy = 0;
+    ops{j}.p.mpc.usar_bias_att = 0;
 end
 campos = {'estado', 'sp', 'sp_mision', 'arm', 'takeoff', 'pos', 'alerta', 'guard', 'y64', 'falla', 'falla_fase', 'escape', 'fsm'};
 Ln = cell(size(ops));
