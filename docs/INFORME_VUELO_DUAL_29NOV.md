@@ -157,6 +157,66 @@ el inicio de MISSION.
 
 Métricas completas en `docs/informe_vuelo_dual_29nov/metricas.json`.
 
+### 7.5 Comparación con la misión de la versión MPC (`vuelo_052649`)
+
+A las 05:26 se repitió la misión con la **versión MPC**: tierra `QD2_MissionCtrl_Dual_MPC` y binario
+`QD2_DroneStack_MPC` (md5 `3ca89ed2…`) en los dos drones, con las mismas piezas, la misma ruta de 36 waypoints y
+homes parecidos ((−0.68, −0.05) y (0.64, 0.07)). Terminó en **DONE sin alertas, con 6 detecciones y 6 visitas**.
+
+**Importante:** el registro de la respuesta de cada dron (`mpc_status`) muestra que **los dos volaron todo el
+vuelo con el PID de respaldo** (switch `MPC Mode` en PID Backup, `mpc_status` = 4). El MPC calculó en sombra y no
+mandó. La diferencia de esta comparación viene de la **lógica de misión en tierra** de la versión MPC, no del
+controlador a bordo.
+
+**Duración por fase**
+
+| Fase | PID (`vuelo_022820`) | Versión MPC en PID Backup (`vuelo_052649`) | Diferencia |
+|---|---|---|---|
+| ASSIGN_ROLES | 10.0 s | 10.0 s | = |
+| TAKEOFF | 9.8 s | 9.9 s | = |
+| HOVER_READY | 2.0 s | 2.0 s | = |
+| **MISSION** | **111.5 s** | **78.4 s** | **−33.1 s (−30 %)** |
+| **RETURN_HOME** | **35.2 s** | **15.4 s** | **−19.8 s (−56 %)** |
+| LANDING | 6.5 s | 6.4 s | = |
+| **START → DONE** | **~165 s** | **~112 s** | **−53 s (−32 %)** |
+
+**Visitas (s desde el inicio de MISSION)**
+
+| Visita | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| PID | 62.1 | 68.0 | 78.1 | 94.2 | 101.5 | 111.5 |
+| Versión MPC | 15.9 | 26.9 | 35.8 | 59.8 | 70.7 | 78.4 |
+
+Las detecciones salieron casi al mismo tiempo en las dos (3 piezas entre 4 y 9 s, las otras 3 entre 45 y 68 s
+después del inicio de MISSION). Lo que cambia es cuándo llega el respondedor:
+
+- **PID:** el guard de tierra mantiene a los drones a ≥ `d_min_h` = 0.9 m en horizontal. Mientras el explorador
+  cruza el centro, el respondedor espera o se desvía, y su primera visita llegó a los 62 s.
+- **Versión MPC:** la tierra permite apilarse con Δz ≥ `dz_min` = 0.8 m. El respondedor sale a la primera pieza
+  casi de inmediato (15.9 s).
+- **Regreso a home:** en PID se planea esquivando al otro dron en horizontal; en la versión MPC no hace falta, y
+  tardó menos de la mitad.
+
+**Desempeño**
+
+| Métrica | PID: dron 1 / dron 2 | Versión MPC: dron 1 / dron 2 |
+|---|---|---|
+| Tiempo en el aire | 156 / 153 s | 103 / 100 s |
+| Recorrido horizontal | 13.8 / 18.6 m | 11.5 / 13.7 m |
+| Error xy en MISSION + RETURN_HOME: media / p95 | 0.13 / 0.32 — 0.17 / 0.44 m | 0.16 / 0.37 — 0.21 / 0.49 m |
+| Error z: p95 | 0.054 / 0.018 m | 0.083 / 0.049 m |
+| Cortes de rastreo en el aire | 1 / 15 | 5 / 0 |
+| Deslizamiento al despegar | 0.10 / 0.43 m | 0.12 / 0.53 m |
+| Separación horizontal mínima en el aire | 1.08 m | **0.12 m** (apilados, Δz ≥ 0.82 m) |
+
+**Costo de apilarse.** Estuvieron apilados 2.4 s (horizontal < 0.5 m) al empezar MISSION, con el explorador
+pasando sobre el respondedor rumbo al waypoint 1. Por el downwash, el respondedor bajó hasta **0.129 m**, por
+encima del criterio de 0.10 m de la Etapa 9c. El seguimiento horizontal fue algo peor (2–4 cm más de error
+medio); no se distingue si es por el MPC calculando en sombra o por la variación normal entre vuelos.
+
+Métricas y figuras de este vuelo en `docs/informe_vuelo_dual_29nov/mpc_0526/`. Detalle de los vuelos MPC del
+29-nov en `docs/HALLAZGOS_PC_LAB_23NOV.md`.
+
 ## 8. Discusión, limitaciones y trabajo futuro
 
 - **Rastreo**: el sistema depende de patrones de marcadores distintos entre drones. Mover un marcador obliga a
@@ -172,9 +232,11 @@ Métricas completas en `docs/informe_vuelo_dual_29nov/metricas.json`.
   dron baja sin control de posición (en `vuelo_021448` derivó ~1 m). Por eso es crítico el punto anterior.
 - **Error estacionario en xy**: el PID a bordo casi no tiene integral en x/y (ganancia 0.01), por lo que quedan
   errores de 5-17 cm en el borde de la envolvente.
-- **Versión MPC**: siguiente etapa (checklist Etapa 9): binario `QD2_DroneStack_MPC` a bordo y tierra
-  `QD2_MissionCtrl_Dual_MPC`, que permite apilar drones (separación vertical `dz_min` = 0.8 m) y reporta batería en
-  vivo. Este informe y `informe_vuelo.py` sirven de línea base para comparar.
+- **Versión MPC**: binario `QD2_DroneStack_MPC` a bordo y tierra `QD2_MissionCtrl_Dual_MPC`, que permite apilar
+  drones (separación vertical `dz_min` = 0.8 m) y reporta batería en vivo. Con la lógica de misión de esta versión
+  la misión dura un 32 % menos (§7.5). El controlador MPC a bordo voló bien en hover tras reajustarlo (error xy
+  medio 0.030 m), pero **todavía no ha completado una misión**: en los dos despegues en modo misión que terminaron
+  mal, el dron 1 oscilaba y se volteó (ver HALLAZGOS).
 
 ## 9. Reproducibilidad
 
@@ -184,7 +246,8 @@ Métricas completas en `docs/informe_vuelo_dual_29nov/metricas.json`.
 | Caja negra del vuelo | `web/datos/vuelos/2026-11-29/vuelo_022820_simulink.tel.jsonl.gz` |
 | Observaciones de la cámara | `web/datos/vuelos/2026-11-29/vuelo_022820_simulink.jsonl` |
 | Rigid bodies | `config/motive/Dual_29nov_v3.motive` |
-| Métricas y figuras | `docs/informe_vuelo_dual_29nov/` |
+| Métricas y figuras | `docs/informe_vuelo_dual_29nov/` (versión MPC: `mpc_0526/`) |
+| Misión versión MPC (§7.5) | `web/datos/vuelos/2026-11-29/vuelo_052649_simulink.tel.jsonl.gz`, `.jsonl` y `mision_mpc_0526/` (respuesta de los drones) |
 
 Regenerar métricas y figuras (desde la raíz del repo, con el venv de la estación):
 
@@ -206,3 +269,7 @@ Ver el vuelo de nuevo en la estación (solo lectura): desde `web`,
 | `vuelo_012903` | respondedor a 0.75 m | despegue y hover de los dos; LAND ALL |
 | `vuelo_021448` | 0.75 m, con streamer | recorrido completo, 4 detecciones, 3 visitas; ABORT por pérdida de rastreo del dron 1 |
 | `vuelo_022820` | 0.75 m, `Dron1` nuevo | **misión completa: 6 detecciones, 6 visitas, DONE sin alertas** |
+| `vuelo_030605` | versión MPC, prueba en seco | START y LAND ALL reconocidos, FSM a bordo IDLE |
+| `vuelo_031346` | versión MPC, MPC desde el despegue (pesos originales) | los dos oscilaron; el dron 1 se volteó (alerta 9) |
+| `vuelo_051253` | versión MPC (MPC reajustado + observadores) | el dron 1 oscilaba al despegar y se volteó; controlador a bordo sin registrar |
+| `vuelo_052649` | versión MPC, PID Backup todo el vuelo | **misión completa: 6 detecciones, 6 visitas, DONE sin alertas, 32 % más rápida** |
