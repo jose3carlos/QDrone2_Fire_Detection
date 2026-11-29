@@ -1,0 +1,208 @@
+# Informe técnico: primera misión dual completa con 2× QDrone 2 (29-nov-2026)
+
+Equipo 2 · Detección de tomas clandestinas y fuegos en ductos con dos cuadricópteros cooperativos.
+Base para el documento profesional del proyecto. Todos los datos salen de las cajas negras y registros que están
+en el repositorio (`web/datos/vuelos/2026-11-29/`); las métricas y figuras se regeneran con
+`web/herramientas/informe_vuelo.py` (ver §9).
+
+## 1. Resumen
+
+El 29-nov-2026 a las 02:28 (vuelo `vuelo_022820`) se completó por primera vez la misión dual de punta a punta en
+el laboratorio. Un **explorador** (dron 1, con cámara Intel RealSense D435i) recorrió a 1.5 m la ruta sobre la
+maqueta de ductos. La estación de tierra detectó con YOLO **6 anomalías (3 fuegos y 3 tomas clandestinas)** y las
+geolocalizó en el plano de la arena. Un **respondedor** (dron 2) fue a cada una, hizo un hover de marcado a
+0.75 m y regresó. La misión terminó en DONE **sin alertas**, con los dos drones aterrizados en su punto de
+partida: **6 de 6 objetivos visitados**, separación horizontal mínima de 1.08 m entre drones y una sola pérdida de
+rastreo de 20 ms en el explorador. La posición de las 6 piezas detectadas coincide con su colocación real (en las
+orillas de la arena).
+
+Con esto se cumple el **objetivo principal del proyecto**. Para llegar ahí hubo que resolver en el día problemas de
+rastreo (marcadores repetidos entre drones), de calibración, del despegue del respondedor y de compilación (§5).
+
+## 2. Objetivo de la misión
+
+1. Recorrer de forma autónoma la ruta de inspección sobre los ductos con el explorador a altura de cámara.
+2. Detectar y clasificar en vivo fuegos y tomas clandestinas con la cámara del explorador.
+3. Geolocalizar cada detección en el marco de OptiTrack y asignarla al respondedor.
+4. Llevar al respondedor a cada objetivo (hover de marcado de 3 s) sin violar la separación mínima entre drones.
+5. Regresar ambos drones a su home y aterrizar.
+
+## 3. Sistema
+
+| Componente | Detalle |
+|---|---|
+| Drones | 2× Quanser QDrone 2 (Jetson Xavier NX). Dron 1 = explorador con RealSense D435i (640×480, ~10 fps al aire); dron 2 = respondedor |
+| Localización | OptiTrack, 6 cámaras a 120 Hz, Motive 2.1.1; rigid bodies `Dron1` y `Dron2` (5 marcadores c/u) |
+| PC de tierra | Windows 11, MATLAB R2022a Update 5 + Simulink, QUARC 4.3 (build 4318), targets `win64` y `linux_qdrone2`; NVIDIA RTX 3060 |
+| Control a bordo | Binario PID del Equipo 2 (`QD2_DroneStack_PID_2021a.rt-linux_qdrone2`), lanzado con `quarc_run` |
+| Tierra / misión | Modelo `simulink_qdrone2/versiones/R2022a/QD2_MissionCtrl_Dual_PID_2D.slx` + librería `simulink_qdrone2/lib` (máquina de estados, roles, guard de separación, envolvente, cola de objetivos), 1 kHz; Stream Servers :18001/:18002 hacia cada dron |
+| Estación web | FastAPI (Python 3.12) en :8080; puente con Simulink por :18700 (telemetría 50 Hz, comandos); video del dron por :18800 |
+| Visión | YOLO (ultralytics 8.4.216, torch 2.11.0+cu128) con `vision/modelos/mejor.pt`; ~21 ms por cuadro en GPU; confianza mínima 0.9, ≥ 3 observaciones por objetivo, agrupamiento a 0.25 m |
+| Registro | Caja negra de telemetría a 50 Hz (`*.tel.jsonl.gz`) y registro de observaciones de la cámara (`*.jsonl`) |
+
+Arquitectura general: `docs/ARQUITECTURA.md`. Operación del dual: `docs/LEEME_SISTEMA_DUAL.md`.
+
+## 4. Configuración del vuelo
+
+Archivo: `config/estacion_dual.json` (commit `ec46a24`).
+
+| Parámetro | Valor | Nota |
+|---|---|---|
+| Modo / versión | `dual` / PID | |
+| Altura del explorador `z_explorador` | 1.5 m | |
+| Altura del respondedor `z_respondedor` | 0.75 m | a 0.5 m no se recuperaba del despegue (§5) |
+| Separación mínima horizontal `d_min_h` | 0.9 m | guard de la misión |
+| Hover de marcado `t_mark` | 3.0 s | |
+| Tolerancias `tol_xy` / `tol_z` | 0.12 / 0.12 m | |
+| Envolvente de consignas | x [−1.35, 1.20], y [−1.40, 1.20] m | evita la esquina sin rastreo x > 1.2, y > 1.0 |
+| Aterrizaje por pérdida de rastreo | 0.2 s | igual al umbral de la FSM a bordo |
+| `.motive` | `config/motive/Dual_29nov_v3.motive` (`Dron1` + `Dron2`) | creado en Motive el 29-nov |
+| Calibración OptiTrack | 20-nov (`Calibration Exceptional (MeanErr 0.494 mm) 2026-11-20 7.cal`) | la del 26-nov no rastreaba bien al dron 1 |
+| `bias_z` dron 1 / dron 2 | −0.111 / −0.114 m | pivote de los rigid bodies nuevos |
+| IPs | dron 1 192.168.2.16, dron 2 192.168.2.13, PC 192.168.2.11 | |
+| Visión | confianza ≥ 0.9, tomas a ≤ 0.25 m de un tubo, tamaño ≤ 0.35 m | |
+| Homes | dron 1 ≈ (−0.87, 0.00), dron 2 ≈ (0.59, −0.03), ambos mirando a +x | separación 1.46 m |
+
+## 5. Problemas encontrados y cómo se resolvieron
+
+| # | Problema | Diagnóstico | Solución |
+|---|---|---|---|
+| 1 | El dron 1 o el dron 2 parpadeaban en OptiTrack (0-95 % de rastreo) según el `.motive` y la calibración | Los dos drones tenían 3 marcadores en la misma posición relativa (un triángulo idéntico con 0.7 mm de diferencia). Con `MinimumMarkerCount` = 3 el solver tomaba el triángulo de uno como el otro | Se movieron 2 marcadores del dron 2 (el triángulo más parecido pasó a 12.8 mm y luego a 15.3 mm) y se crearon en Motive los rigid bodies `Dron2` y `Dron1` con sus 5 marcadores reales |
+| 2 | Con la calibración del 26-nov el dron 1 no se rastreaba | Comparación directa con la del 20-nov: 100 % contra 0-40 % | Se usa la calibración del 20-nov en los dos modos |
+| 3 | El dron 1 perdía el rastreo en vuelo (13 cortes y ABORT en `vuelo_021448`) | Usaba la definición de 4 marcadores del 20-nov y el dron tiene 5 | Rigid body `Dron1` nuevo con los 5 marcadores: 1 corte de 20 ms en 155 s |
+| 4 | Los rigid bodies nuevos marcaban z ≈ 4 cm en el piso | Motive pone el pivote en el centro de los marcadores | `bias_z_dron1/2` medidos con los drones en el piso (z ≈ 0 ± 4 mm) |
+| 5 | El respondedor se iba al despegar y caía (`vuelo_003743`, `vuelo_010550`) | No era el dron (voló bien solo) ni el canal 2 de la tierra (paquete, acondicionamiento y Stream Server idénticos al del dron 1). Al despegar **los dos** drones se deslizan 10-50 cm hacia −x; el explorador sube rápido a 1.5 m y se recupera, el respondedor a 0.5 m se quedaba en efecto suelo | `z_respondedor` 0.5 → 1.0 m (`vuelo_011052`) → 0.75 m (`vuelo_012903`), las dos funcionan; se dejó 0.75 m |
+| 6 | Origen del deslizamiento al despegar | El integrador de altura a bordo (Ki = 6, tope 11.25 N) se reinicia al iniciar el despegue y se carga ~5 s con el dron aún en el piso; sale con empuje de más y una inclinación de ~2° (medida por OptiTrack) lo convierte en empuje lateral. Es característico de estos drones y se corrige solo al ganar altura | Se dejó así (ver §8). Mitigaciones: nivelar el piso de despegue y dejar ~0.5 m libres detrás de cada home |
+| 7 | Builds de QUARC lanzados desde la terminal del asistente fallaban (`'<modelo>.bat' is not recognized`) | Esa terminal trae `NoDefaultCurrentDirectoryInExePath=1`; no está en el usuario ni en la máquina | Se quita la variable al lanzar MATLAB desde ahí. Los builds abiertos a mano no se ven afectados |
+| 8 | El streamer de la cámara no existía en el dron 1 | `correr_streamer.sh` no se había copiado | `scp` de `web/drone/qdrone2_camera_streamer.py` y `correr_streamer.sh` |
+
+Detalle cronológico y causas: `docs/HALLAZGOS_PC_LAB_23NOV.md` (secciones del 28/29-nov).
+
+## 6. Procedimiento
+
+1. Prueba de rastreo en el piso (≥ 15 s a 50 Hz, los dos al 100 %) y de correspondencia rigid body ⇄ IP ⇄ dron
+   físico (se levanta cada dron con su stack lanzado y se verifica que se mueve el correcto en la telemetría).
+2. Preflight dual (`web/preflight_lab.py --config config/estacion_dual.json`): 0 fallas.
+3. `laboratorio/INICIAR_DUAL.bat`: compila y arranca tierra, abre la estación con la config dual, lanza los stacks
+   de los drones uno por uno y el streamer de la cámara.
+4. Prueba en seco (START con los switches abajo: comando reconocido, nadie despega; LAND ALL).
+5. Vuelo: Arm y Takeoff/Land arriba → START → misión autónoma → RETURN_HOME → LAND ALL.
+6. Después del vuelo: resumen de la caja negra (`web/herramientas/caja_negra.py resumen …`) y este informe.
+
+## 7. Resultados del vuelo `vuelo_022820`
+
+### 7.1 Fases
+
+| Fase | Inicio (s) | Duración (s) |
+|---|---|---|
+| ASSIGN_ROLES | 0.0 | 10.0 |
+| TAKEOFF | 10.0 | 9.8 |
+| HOVER_READY | 19.9 | 2.0 |
+| MISSION | 21.9 | 111.5 |
+| RETURN_HOME | 133.4 | 35.2 |
+| LANDING (LAND ALL) | 168.6 | 6.5 |
+| DONE | 175.1 | — |
+
+START y LAND ALL fueron confirmados por Simulink en 72 ms y 91 ms. Sin huecos de telemetría > 0.2 s.
+
+### 7.2 Desempeño de cada dron
+
+| Métrica | Dron 1 (explorador) | Dron 2 (respondedor) |
+|---|---|---|
+| Tiempo en el aire | 156 s | 153 s |
+| Recorrido horizontal | 13.8 m | 18.6 m |
+| Altura máxima (sobrepaso al despegar) | 1.66 m (meta 1.5) | 0.82 m (meta 0.75) |
+| Error horizontal en MISSION + RETURN_HOME: media / p95 / máx | 0.13 / 0.32 / 0.43 m | 0.17 / 0.44 / 0.56 m |
+| Error de altura: media / p95 / máx | 0.013 / 0.054 / 0.155 m | 0.008 / 0.018 / 0.072 m |
+| Cortes de rastreo en el aire (más largo) | 1 (0.02 s) | 15 (0.06 s), todos al marcar en el borde superior |
+| Deslizamiento al despegar | 0.10 m | 0.43 m (recuperado al ganar altura) |
+| Posición final | (−0.92, 0.01) | (0.52, −0.05) |
+
+El error horizontal incluye el retraso normal al seguir consignas en movimiento (ruta del explorador y traslados
+del respondedor); en hover el error baja a pocos centímetros (fig. 4). Separación horizontal mínima con los dos en
+el aire: **1.08 m** (t = 19.6 s, al terminar el despegue), por encima de `d_min_h` = 0.9 m durante todo el vuelo.
+
+### 7.3 Detección y atención de anomalías
+
+421 observaciones aceptadas (247 de fuego, 174 de toma), ninguna bajo el umbral de confianza. Tiempos medidos desde
+el inicio de MISSION.
+
+| Id | Clase | Posición estimada (x, y) m | Confianza | Observaciones | Distancia al tubo | Primera detección |
+|---|---|---|---|---|---|---|
+| 1 | fuego | (−0.62, −1.58) | 0.92 | 72 | 0.09 m | 3.7 s |
+| 2 | toma | (−1.21, −1.66) | 0.93 | 31 | 0.15 m | 4.0 s |
+| 3 | fuego | (0.07, −1.57) | 0.93 | 66 | 0.12 m | 8.9 s |
+| 4 | toma | (−1.18, 1.44) | 0.92 | 24 | 0.15 m | 52.7 s |
+| 5 | toma | (0.38, 1.49) | 0.92 | 119 | 0.09 m | 61.1 s |
+| 6 | fuego | (1.21, 0.63) | 0.92 | 107 | 0.20 m | 67.9 s |
+
+- **Las 6 piezas colocadas fueron detectadas, sin falsos positivos**, y su posición coincide con la colocación real
+  (en las orillas de la arena). Las que caen fuera de la envolvente se marcan desde el borde más cercano.
+- **6 de 6 visitadas**: las visitas se completaron a los 62.1, 68.0, 78.1, 94.2, 101.5 y 111.5 s de MISSION. El
+  respondedor espera lejos mientras el explorador recorre la zona de un objetivo (guard de separación) y va en
+  cuanto el explorador se aleja.
+- La cámara transmitió a 8-12 fps durante todo el vuelo, sin caídas en el aire.
+
+### 7.4 Figuras (`docs/informe_vuelo_dual_29nov/`)
+
+1. `fig_planta.png`: vista en planta con la arena, envolvente, ruta, tubos, trayectorias, homes y objetivos.
+2. `fig_altura.png`: altura y consigna de cada dron con las fases de la misión.
+3. `fig_separacion.png`: separación horizontal contra el tiempo y `d_min_h`.
+4. `fig_error.png`: error horizontal de seguimiento de cada dron.
+
+![Vista en planta](informe_vuelo_dual_29nov/fig_planta.png)
+![Altura](informe_vuelo_dual_29nov/fig_altura.png)
+![Separación](informe_vuelo_dual_29nov/fig_separacion.png)
+![Error de seguimiento](informe_vuelo_dual_29nov/fig_error.png)
+
+Métricas completas en `docs/informe_vuelo_dual_29nov/metricas.json`.
+
+## 8. Discusión, limitaciones y trabajo futuro
+
+- **Rastreo**: el sistema depende de patrones de marcadores distintos entre drones. Mover un marcador obliga a
+  crear de nuevo el rigid body y a medir su `bias_z`.
+- **Despegue**: el deslizamiento de 10-50 cm es propio del controlador a bordo (integrador de altura cargado en el
+  piso más una pequeña inclinación). Arreglo de fondo posible: congelar ese integrador hasta detectar el despegue o
+  bajar su ganancia en el binario a bordo; mientras tanto, despegar de superficies niveladas con espacio libre
+  detrás de cada home.
+- **Esquina sin rastreo**: el guard puede empujar al respondedor hacia x ≈ 1.2, y ≈ 1.2 mientras el explorador
+  pasa por el centro; llegó a (1.17, 1.20) sin perder el rastreo. Conviene que el punto de espera del respondedor
+  se aleje de esa esquina.
+- **Pérdida de rastreo**: si un dron pierde OptiTrack > 0.2 s la misión lo aterriza y el otro se retira; a bordo el
+  dron baja sin control de posición (en `vuelo_021448` derivó ~1 m). Por eso es crítico el punto anterior.
+- **Error estacionario en xy**: el PID a bordo casi no tiene integral en x/y (ganancia 0.01), por lo que quedan
+  errores de 5-17 cm en el borde de la envolvente.
+- **Versión MPC**: siguiente etapa (checklist Etapa 9): binario `QD2_DroneStack_MPC` a bordo y tierra
+  `QD2_MissionCtrl_Dual_MPC`, que permite apilar drones (separación vertical `dz_min` = 0.8 m) y reporta batería en
+  vivo. Este informe y `informe_vuelo.py` sirven de línea base para comparar.
+
+## 9. Reproducibilidad
+
+| Elemento | Ubicación |
+|---|---|
+| Código y configuración | rama `Quique`, commits `41f55ba`, `c89df76`, `ec46a24` |
+| Caja negra del vuelo | `web/datos/vuelos/2026-11-29/vuelo_022820_simulink.tel.jsonl.gz` |
+| Observaciones de la cámara | `web/datos/vuelos/2026-11-29/vuelo_022820_simulink.jsonl` |
+| Rigid bodies | `config/motive/Dual_29nov_v3.motive` |
+| Métricas y figuras | `docs/informe_vuelo_dual_29nov/` |
+
+Regenerar métricas y figuras (desde la raíz del repo, con el venv de la estación):
+
+```
+python web/herramientas/informe_vuelo.py web/datos/vuelos/2026-11-29/vuelo_022820 --salida docs/informe_vuelo_dual_29nov
+```
+
+Ver el vuelo de nuevo en la estación (solo lectura): desde `web`,
+`python -m app.server --repetir datos/vuelos/2026-11-29/vuelo_022820_simulink.tel.jsonl.gz --puerto 8081`.
+
+## Anexo A. Vuelos del 28/29-nov
+
+| Vuelo | Config principal | Resultado |
+|---|---|---|
+| `vuelo_002655` | prueba en seco | START y LAND ALL reconocidos, nadie despegó |
+| `vuelo_003743` | respondedor a 0.5 m, con piezas | el dron 2 se fue al despegar y cayó (alerta 9) |
+| `vuelo_010550` | 0.5 m, sin streamer | igual: el dron 2 cayó; se descartó el video como causa |
+| `vuelo_011052` | respondedor a 1.0 m | despegue y hover de los dos; LAND ALL |
+| `vuelo_012903` | respondedor a 0.75 m | despegue y hover de los dos; LAND ALL |
+| `vuelo_021448` | 0.75 m, con streamer | recorrido completo, 4 detecciones, 3 visitas; ABORT por pérdida de rastreo del dron 1 |
+| `vuelo_022820` | 0.75 m, `Dron1` nuevo | **misión completa: 6 detecciones, 6 visitas, DONE sin alertas** |

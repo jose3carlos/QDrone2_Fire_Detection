@@ -88,6 +88,8 @@ Con `matlab -batch`, la ventana "QUARC Tip of the Day" bloquea MATLAB: usa `matl
 |---|---|
 | [`ARQUITECTURA.md`](ARQUITECTURA.md) | **Contrato**: misión, protocolos PC⇄dron (16/1 y 24/8 doubles), puente Simulink⇄Python (64/32 doubles), alertas y(55) 0..10, objetivos y(56:60), librería, modelos, UI y visión |
 | [`PRUEBA_E2E.md`](PRUEBA_E2E.md) | Prueba punta a punta de la estación real contra `QD2_Sim_Dual` y el simulador 3D, defectos corregidos y resumen del paso a los drones reales (§7) |
+| [`INFORME_VUELO_DUAL_29NOV.md`](INFORME_VUELO_DUAL_29NOV.md) | **Informe técnico de la primera misión dual completa** (29-nov-2026, 6/6 objetivos): sistema, configuración, problemas resueltos, métricas, figuras y reproducibilidad; base del documento profesional |
+| [`HALLAZGOS_PC_LAB_23NOV.md`](HALLAZGOS_PC_LAB_23NOV.md) | Bitácora de la PC del laboratorio (23-29 nov): problemas, causas y soluciones |
 | [`CHECKLIST_LABORATORIO.md`](CHECKLIST_LABORATORIO.md) | **Checklist imprimible del día de laboratorio**: copia, Motive, builds, red, cámara, fotos reales, prueba en seco, vuelos uno por uno, PID, MPC y abortos, con tiempos y criterios de seguir / no seguir |
 | [`GUIA_BUILD_QUARC_LAB.md`](GUIA_BUILD_QUARC_LAB.md) | Build QUARC en la PC del laboratorio: licencia y targets, compiladores, firewall, tierra PID/MPC (`quarc_win64`) y dron MPC (`quarc_linux_qdrone2`), orden de arranque, errores típicos y un prompt listo para Claude Code |
 | `simulink_qdrone2/binarios_dron/README.md` | Binarios `.rt-linux_qdrone2` de los drones y opciones de `quarc_run` |
