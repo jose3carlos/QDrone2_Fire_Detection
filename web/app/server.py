@@ -662,7 +662,7 @@ class Station:
                 self.log("START rechazado: el modo de la config local no coincide con el del modelo de tierra")
                 raise ModoDistinto("START rechazado: el modo de la config local no coincide con el del modelo de "
                                    f"tierra (config: {_modo_txt(m['config'])}; modelo: {_modo_txt(m['tel'])}). "
-                                   "Copia estacion.json a la PC y recompila (Build).")
+                                   + (self._remedio_mpc() or "Copia estacion.json a la PC y recompila (Build)."))
         if name == "START":
             # el video llega SOLO del dron con la RealSense (camara.dron): si el explorador es el otro, no se detecta
             # nada en todo el vuelo. Mismo patrón que el modo: solo START; ABORT, LAND, PAUSE y RESUME siempre pasan
@@ -828,6 +828,15 @@ class Station:
                 self.log("Video del explorador de vuelta")
         return out
 
+    def _remedio_mpc(self):
+        """28-nov: tierra MPC (dual) lee config/estacion_dual.json. Con la estación en una config de solo explorador
+        y el modelo MPC corriendo, el remedio no es copiar estacion.json: es reiniciar la estación con la del dual."""
+        tel = self.bridge.telemetry if self.bridge else None
+        if (tel or {}).get("version_name") == "MPC" and mision_modo(self.cfg.data)["modo"] == "solo_explorador":
+            return ("Tierra MPC es dual y compila con config/estacion_dual.json: reinicia la estación con "
+                    "--config config/estacion_dual.json (version_control = MPC va en ese archivo).")
+        return ""
+
     def _avisos_modo(self, tel):
         out = []
         m = self.modo_info()
@@ -842,7 +851,8 @@ class Station:
         if m["fresca"] and mt is not None and self.fuente != "mock":
             if mc["modo"] == "solo_explorador" and mt["modo"] == "dual":
                 out.append({"nivel": "rojo", "msg": "El modelo de tierra está en DUAL: espera los dos drones rastreados "
-                            "y no despegará con uno. Copia estacion.json a la PC y recompila."})
+                            "y no despegará con uno. " + (self._remedio_mpc() or "Copia estacion.json a la PC y "
+                            "recompila.")})
             elif mc["modo"] == "dual" and mt["modo"] == "solo_explorador":
                 out.append({"nivel": "amarillo", "msg": f"El modelo de tierra está en SOLO EXPLORADOR (dron "
                             f"{mt['dron_solo']}) pero el estacion.json de esta estación dice dual: START queda "
@@ -936,7 +946,10 @@ class Station:
         tel = self.bridge.telemetry if self.bridge else None
         v_cfg = str(self.cfg.get("version_control", default="PID")).upper()
         v_tel = (tel or {}).get("version_name")
-        if v_tel in ("PID", "MPC") and v_tel != v_cfg and self.fuente != "mock":
+        if v_tel in ("PID", "MPC") and v_tel != v_cfg and self.fuente != "mock" and self._remedio_mpc():
+            out.append({"nivel": "amarillo", "msg": "El modelo que corre es MPC y esta estación usa una config de solo "
+                        "explorador (version_control = " + v_cfg + "). " + self._remedio_mpc()})
+        elif v_tel in ("PID", "MPC") and v_tel != v_cfg and self.fuente != "mock":
             out.append({"nivel": "amarillo", "msg": f"El modelo que corre es {v_tel} pero estacion.json dice "
                         f"version_control = {v_cfg}: los comandos quarc_run de Conexiones lanzarían el binario "
                         f"{v_cfg} en los drones. Cambia la versión en la pestaña Misión antes de lanzar los drones."})
@@ -1544,6 +1557,11 @@ def create_app(station: Station, start=True):
         v = str(body.get("version_control", "")).upper()
         if v not in ("PID", "MPC"):
             raise HTTPException(400, "version_control debe ser PID o MPC")
+        if v == "MPC" and station.fuente != "mock" and mision_modo(station.cfg.data)["modo"] == "solo_explorador":
+            # 28-nov: tierra MPC es dual y lee config/estacion_dual.json; MPC en la config del solo explorador
+            # haría que Conexiones lance el binario MPC contra un modelo que no usa este archivo
+            raise HTTPException(400, "MPC es dual: tierra MPC lee config/estacion_dual.json. Reinicia la estación con "
+                                     "--config config/estacion_dual.json y cambia ahí la versión")
         station.cfg.update({"version_control": v})
         return {"ok": True}
 

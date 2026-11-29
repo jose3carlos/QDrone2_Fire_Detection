@@ -18,14 +18,14 @@ Además (26-nov):
   (UserData 2, triángulo 0.60/0.75/0.90 m de config/motive/RigidBody_dron1_aux2.motive): en dual el dron 2 nunca
   se rastrearía. Si no lo puede interpretar, AVISO con el motivo.
 * Build vs config: el modelo de tierra del modo (solo -> QD2_MissionCtrl_Dual_PID, dual -> _PID_2D, como
-  laboratorio/iniciar_tierra_lab.m) debe tener <modelo>.rt-win64 en versiones/<release> y no ser más viejo que la
+  laboratorio/iniciar_tierra_lab.m; MPC -> QD2_MissionCtrl_Dual_MPC, que lee config/estacion_dual.json) debe tener <modelo>.rt-win64 en versiones/<release> y no ser más viejo que la
   config, simulink_qdrone2/lib/*.m ni qd2_cargar_config.m. Si hay sello (<modelo>.config_usada.jsonl, lo escribe
   qd2_cargar_config en el InitFcn) compara CONTENIDOS (sha256): de la config solo las claves que lee el modelo
   (CLAVES_MODELO; con el texto que guarda el sello) y de lib/*.m las que usa tierra (sin LIB_NO_TIERRA); si no,
   fechas. Ver revisar_build.
 * Dual con una config que no es estacion.json (config/estacion_dual.json): AVISO si difiere de la estacion.json de
-  la misma carpeta en algo más que mision.modo / dron_solo, red.ip_dron2, optitrack.archivo_motive y mision.limites_x
-  (la envolvente en x, solo del dual). Lo que se mide en las etapas 3-5 del checklist (bias, tubos, ruta, actitud,
+  la misma carpeta en algo más que mision.modo / dron_solo, red.ip_dron2, optitrack.archivo_motive, mision.limites_x
+  (la envolvente en x, solo del dual) y version_control (el dual puede ir en MPC). Lo que se mide en las etapas 3-5 del checklist (bias, tubos, ruta, actitud,
   cámara, visión) queda en estacion.json y, sin copiarlo, el dual vuela con lo viejo. Ver revisar_par_dual.
 
 Imprime [OK] / [INFO] / [AVISO] / [FALLA] por punto y termina con código 1 si hay alguna FALLA.
@@ -292,8 +292,10 @@ VENTANA_SELLO = 1800.0   # s: la línea del sello debe ser de, como mucho, 30 mi
 TOL_FECHA = 2.0          # s
 # Claves de la config que lee el modelo de tierra al compilar (qd2_cargar_config + qd2_params_from_config). Las
 # demás (red.ip_*, red.interfaz_preferida, camara, pista.tubos, vision.* salvo radio_cluster_m, web...) son solo de
-# la estación: cambiarlas NO obliga a recompilar.
-CLAVES_MODELO = ("version_control", "red.puerto_dron1", "red.puerto_dron2", "red.puerto_puente", "optitrack",
+# la estación: cambiarlas NO obliga a recompilar. version_control tampoco (28-nov): qd2_cargar_config solo la usa
+# para mensajes y la versión del modelo la fija su NOMBRE (_PID / _MPC); estacion_dual.json la comparten _PID_2D y
+# _MPC, y cambiarla de PID a MPC no debe pedir recompilar el dual PID.
+CLAVES_MODELO = ("red.puerto_dron1", "red.puerto_dron2", "red.puerto_puente", "optitrack",
                  "mision", "pista.vertices", "vision.radio_cluster_m")
 # lib/*.m que el modelo de tierra no usa (a bordo: qd2_onboard_*, PID/MPC de posición; simulación: planta y
 # downwash). tests/test_preflight_lab.py comprueba que QD2_Mission_Lib.slx y qd2_cargar_config.m no las alcanzan.
@@ -311,9 +313,14 @@ def modelo_tierra(ver, solo):
 
 
 def config_del_modelo(mdl, raiz=None):
-    """JSON que lee el InitFcn del modelo: _PID_2D -> config/estacion_dual.json; los demás, config/estacion.json."""
+    """JSON que lee el InitFcn del modelo: _PID_2D (su InitFcn lo pasa) y el MPC (regla de qd2_cargar_config, 28-nov:
+    nombre con "MPC" sin ruta -> estacion_dual.json si existe) -> config/estacion_dual.json; los demás,
+    config/estacion.json."""
     raiz = raiz or RAIZ
-    return os.path.join(raiz, "config", "estacion_dual.json" if mdl.endswith("_2D") else "estacion.json")
+    dual = os.path.join(raiz, "config", "estacion_dual.json")
+    if mdl.endswith("_2D") or ("MPC" in mdl.upper() and os.path.exists(dual)):
+        return dual
+    return os.path.join(raiz, "config", "estacion.json")
 
 
 def fuentes_build(sq):
@@ -340,8 +347,10 @@ def claves_distintas(a, b, pre=""):
 # solo explorador), el .motive (el dual necesita el rigid body REAL del dron 2, no el auxiliar) y mision.limites_x
 # (decisión del usuario, 26-nov: solo en dual, x [-1.35, 1.2], para que ninguna consigna de los dos drones vaya a la
 # esquina x 1.2-1.35, y > 0.95 donde OptiTrack pierde el dron; estacion.json no la lleva para no cambiar el solo
-# explorador, que ya vuela bien)
-CLAVES_PROPIAS_DUAL = ("mision.modo", "mision.dron_solo", "red.ip_dron2", "optitrack.archivo_motive", "mision.limites_x")
+# explorador, que ya vuela bien). version_control (28-nov): el dual puede ir en MPC (QD2_MissionCtrl_Dual_MPC también
+# lee estacion_dual.json) mientras el solo explorador sigue en PID
+CLAVES_PROPIAS_DUAL = ("mision.modo", "mision.dron_solo", "red.ip_dron2", "optitrack.archivo_motive", "mision.limites_x",
+                       "version_control")
 
 
 def revisar_par_dual(ruta_config, rep=None):
@@ -370,7 +379,7 @@ def revisar_par_dual(ruta_config, rep=None):
     txt = ", ".join(dif[:12]) + (f" y {len(dif) - 12} más" if len(dif) > 12 else "")
     rep("AVISO", f"{nom} difiere de {nom_solo} en {txt}: si lo medido hoy (bias_z, pista, actitud, cámara, visión) "
                  f"quedó en {nom_solo}, cópialo a {nom} (checklist, Etapa 8-0; si el modelo lee esa clave, "
-                 f"recompila _PID_2D). Si la diferencia es a propósito, ignora este aviso")
+                 f"recompila el modelo de tierra dual: _PID_2D o _MPC). Si la diferencia es a propósito, ignora este aviso")
 
 
 def la_lee_el_modelo(clave):
@@ -433,11 +442,18 @@ def revisar_build(ruta_config, ver, solo, carpeta, sq, rep=None, raiz=None, rele
         else:
             rep("AVISO", f"{mdl} lee {rel(cfg_mdl)} (InitFcn), no {rel(ruta_config)}: el modelo y la estación usarían "
                          f"configs distintas. Corre la estación y este preflight con --config {rel(cfg_mdl)}")
+    # el build se compara con el JSON que lee el InitFcn del modelo (el del sello), no con el --config de la estación
+    ruta_config = cfg_mdl if os.path.exists(cfg_mdl) else ruta_config
     rt = os.path.join(carpeta, mdl + ".rt-win64")
     if not os.path.exists(rt):
+        if mdl.endswith("_MPC"):
+            como = (f"ábrelo en MATLAB con la carpeta actual en versiones\\{release} y HARDWARE -> Monitor & Tune, "
+                    "GUIA_BUILD_QUARC_LAB §2.4; los laboratorio\\INICIAR_*.bat solo compilan los PID")
+        else:
+            como = (f"laboratorio\\INICIAR_{'EXPLORADOR' if solo else 'DUAL'}.bat o "
+                    f"HARDWARE -> Monitor & Tune con la carpeta actual en versiones\\{release}")
         rep("FALLA", f"no hay versiones/{release}/{mdl}.rt-win64 (modo {'solo explorador' if solo else 'dual'}): "
-                     f"compílalo en esta PC (laboratorio\\INICIAR_{'EXPLORADOR' if solo else 'DUAL'}.bat o "
-                     f"HARDWARE -> Monitor & Tune con la carpeta actual en versiones\\{release})")
+                     f"compílalo en esta PC ({como})")
         return
     t_rt = os.path.getmtime(rt)
     fuentes = fuentes_build(sq)
@@ -561,6 +577,32 @@ def main(argv=None):
         rep("FALLA", f"version_control = {get(c, 'version_control')} en la config, pero vas a correr {ver}: cámbialo en la pestaña Misión")
     else:
         rep("OK", f"version_control = {ver}")
+    if ver == "MPC" and solo:
+        # el modelo MPC lee config_del_modelo (estacion_dual.json, dual, si existe): con una config de solo explorador
+        # la estación y el modelo tendrían modos distintos y START sale rechazado
+        cfg_mpc = config_del_modelo(modelo_tierra(ver, solo))
+        modo_mpc = None
+        if os.path.normcase(os.path.abspath(cfg_mpc)) == os.path.normcase(os.path.abspath(a.config)):
+            modo_mpc = modo["modo"]
+        elif os.path.exists(cfg_mpc):
+            try:
+                with open(cfg_mpc, encoding="utf-8-sig") as f:
+                    modo_mpc = mision_modo(json.load(f))["modo"]
+            except (OSError, ValueError):
+                modo_mpc = "?"
+        if modo_mpc == modo["modo"]:
+            rep("AVISO", f"versión MPC en modo solo explorador ({os.path.relpath(cfg_mpc, RAIZ)}, la que lee tierra "
+                         "MPC): solo explorador está validado solo en PID")
+        elif a.version is None:
+            rep("FALLA", f"version_control = MPC en {os.path.basename(a.config)}, que es de solo explorador: el solo "
+                         "explorador vuela con PID (pon version PID en la pestaña Misión). El MPC es dual: tierra MPC "
+                         f"lee {os.path.relpath(cfg_mpc, RAIZ)}; corre la estación y este preflight con "
+                         f"--config {os.path.relpath(cfg_mpc, RAIZ)} --version MPC")
+        else:
+            rep("FALLA", f"versión MPC con {os.path.basename(a.config)} en modo solo explorador: tierra MPC lee "
+                         f"{os.path.relpath(cfg_mpc, RAIZ)} (modo {modo_mpc or 'dual'}). Corre la estación y este "
+                         f"preflight con --config {os.path.relpath(cfg_mpc, RAIZ)} y pon ahí version_control = MPC "
+                         "(pestaña Misión)")
 
     # ---------------------------------------------------------------- modelos y binarios
     carpeta = os.path.join(SQ, "versiones", a.release)
@@ -714,7 +756,7 @@ def main(argv=None):
         rep("AVISO", f"modo DUAL sin mision.limites_x (válido): las consignas de los dos drones llegan a x "
                      f"{env['lo'][0]:g}..{env['hi'][0]:g}, también a la esquina x 1.2-1.35, y > 0.95 donde OptiTrack "
                      "pierde el dron. Pon \"limites_x\": [-1.35, 1.2] en mision (decisión del 26-nov; se pierde si se "
-                     "copia estacion.json encima, Etapa 8-0) y recompila _PID_2D")
+                     "copia estacion.json encima, Etapa 8-0) y recompila el modelo de tierra dual (_PID_2D o _MPC)")
     if env["definida"]:
         fuera = vertices_fuera_envolvente(c)
         txt = f"x {env['lo'][0]:g}..{env['hi'][0]:g}, y {env['lo'][1]:g}..{env['hi'][1]:g} m"

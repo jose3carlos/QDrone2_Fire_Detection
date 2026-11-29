@@ -23,6 +23,10 @@ if (-not $quarcDir) { $quarcDir = 'C:\Program Files\Quanser\QUARC\' }
 $quarcRun = Join-Path $quarcDir 'quarc_run.exe'
 $binDir = Join-Path $raiz 'simulink_qdrone2\binarios_dron'
 $binDron = 'QD2_DroneStack_PID_2021a.rt-linux_qdrone2'
+# version_control (28-nov): estacion_dual.json la comparten el dual PID (_PID_2D) y el MPC. Este lanzador solo
+# levanta el PID; el MPC se lanza a mano (CHECKLIST Etapa 9). Para detener, el binario MPC si la config dice MPC.
+$verCfg = if ($cfg.version_control) { ([string]$cfg.version_control).ToUpper() } else { 'PID' }
+if ($Detener -and $verCfg -eq 'MPC') { $binDron = 'QD2_DroneStack_MPC.rt-linux_qdrone2' }
 $ipPc = if ($cfg.red.ip_pc) { $cfg.red.ip_pc } else { '192.168.2.11' }
 $puertoWeb = if ($cfg.red.puerto_web) { [int]$cfg.red.puerto_web } else { 8080 }
 
@@ -64,6 +68,10 @@ if ($Detener) {
 
 # ------------------------------------------------------------------ 1) revisiones
 Escribir-Titulo ("Lanzador QDrone 2 - modo " + $Modo + " (" + (Split-Path $cfgPath -Leaf) + ")")
+if ($verCfg -ne 'PID') {
+    Write-Host ('version_control = ' + $verCfg + ' en ' + (Split-Path $cfgPath -Leaf) + ': este lanzador solo levanta el PID (tierra _PID / _PID_2D y el binario PID del Equipo2). El MPC se lanza a mano (CHECKLIST Etapa 9, GUIA_BUILD_QUARC_LAB 2.4-2.5). Para volar PID, pon la version PID en la pestana Mision.') -ForegroundColor Red
+    if (-not $Revisar) { Read-Host 'Enter para salir'; exit 1 }
+}
 $tm = Get-CimInstance Win32_Service -Filter "Name='QUARC Target Manager'" -ErrorAction SilentlyContinue
 if (-not $tm -or $tm.State -ne 'Running' -or -not (Escuchando @(17000))) {
     Write-Host 'El QUARC Target Manager de esta PC no escucha en 17000. En PowerShell como ADMINISTRADOR:' -ForegroundColor Red

@@ -49,7 +49,9 @@ function R = qd2_probar_tierra(ver, t_final, conservar, t_arm_sw, opt)
 %                 STUB a los 30 s; por defecto [0.6 -0.6]
 %     .config_json ruta de un estacion.json alterno (p. ej. con mision.modo =
 %                 "solo_explorador"): lo usa el InitFcn de la COPIA del modelo
-%                 (qd2_cargar_config(bdroot, ruta)); por defecto config/estacion.json
+%                 (qd2_cargar_config(bdroot, ruta)); por defecto el que lee el
+%                 modelo: config/estacion.json en PID (hoy solo explorador) y
+%                 config/estacion_dual.json en MPC (regla de qd2_cargar_config)
 
 if nargin < 1, ver = 'PID'; end
 if nargin < 2, t_final = 230; end
@@ -68,6 +70,9 @@ dc = fullfile(tempdir, 'qd2_slcache');
 if ~exist(dc, 'dir'), mkdir(dc); end
 Simulink.fileGenControl('set', 'CacheFolder', dc, 'CodeGenFolder', dc);
 json_alt = campo(opt, 'config_json', '');
+% Esta llamada solo deja QD2CFG/QD2P listos antes de cargar; el PostLoadFcn de la copia los vuelve a escribir (sin
+% modelo: estacion.json) y lo que se simula lo decide su InitFcn: qd2_cargar_config(bdroot), que con la copia
+% qd2_tierra_prueba_mpc lee estacion_dual.json (regla del MPC, 28-nov), o el JSON alterno de abajo.
 qd2_cargar_config([], json_alt);
 src = fullfile(raiz, lower(ver), ['QD2_MissionCtrl_Dual_' ver '.slx']);
 m = ['qd2_tierra_prueba_' lower(ver)];

@@ -581,3 +581,36 @@ def test_snapshot_modo(client_solo):
     assert wait(lambda: len(c.get("/api/estado").json()["huella"]) == 4, 5)
     j = c.get("/api/comandos").json()
     assert j["drones"]["2"]["no_usado"] and not j["drones"]["1"]["no_usado"]
+
+
+def test_mpc_es_dual_remedio_y_version(cfg_path, cfg_path_solo):
+    """28-nov: tierra MPC (dual) lee config/estacion_dual.json. Con la estación en una config de solo explorador y el
+    modelo MPC corriendo, el remedio que dan el aviso rojo, el aviso de versión y el 409 de START es reiniciar la
+    estación con --config config/estacion_dual.json (no copiar estacion.json); y la pestaña Misión no deja poner
+    version_control = MPC en una config de solo explorador (sí en la dual, y en el mock)."""
+    from fastapi.testclient import TestClient
+    from app.server import create_app
+    rem = "--config config/estacion_dual.json"
+    tel = _tel_modo()
+    tel_mpc = dict(tel, version=2, version_name="MPC")
+    st = _station(cfg_path_solo, tel_mpc)
+    av = st.avisos()
+    assert _hay(av, "rojo", "El modelo de tierra está en DUAL") and _hay(av, "rojo", rem), av
+    assert _hay(av, "amarillo", "El modelo que corre es MPC y esta estación usa una config de solo explorador"), av
+    assert not _hay(av, "amarillo", "Cambia la versión en la pestaña Misión"), av
+    with pytest.raises(ModoDistinto, match="estacion_dual.json"):
+        st.command("START")
+    # con el modelo PID (dual) el remedio de siempre
+    st = _station(cfg_path_solo, tel)
+    assert _hay(st.avisos(), "rojo", "Copia estacion.json a la PC y recompila")
+    with pytest.raises(ModoDistinto, match="Copia estacion.json"):
+        st.command("START")
+    # set_version: MPC rechazado en solo explorador (fuera del mock), aceptado en dual y PID siempre
+    with TestClient(create_app(_station(cfg_path_solo, tel), start=False)) as c:
+        r = c.post("/api/config/version", json={"version_control": "MPC"})
+        assert r.status_code == 400 and "estacion_dual.json" in r.json()["detail"], r.text
+        assert c.post("/api/config/version", json={"version_control": "PID"}).status_code == 200
+    with TestClient(create_app(_station(cfg_path, tel), start=False)) as c:
+        assert c.post("/api/config/version", json={"version_control": "MPC"}).status_code == 200
+    with TestClient(create_app(_station(cfg_path_solo, tel, fuente="mock"), start=False)) as c:
+        assert c.post("/api/config/version", json={"version_control": "MPC"}).status_code == 200

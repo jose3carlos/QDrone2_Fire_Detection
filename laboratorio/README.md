@@ -5,7 +5,7 @@ Doble clic, en este orden de uso:
 | Archivo | Qué hace |
 |---|---|
 | `INICIAR_EXPLORADOR.bat` | Modo solo explorador (dron 1, `config/estacion.json`): revisa, arranca el modelo de tierra, abre la estación y la UI, y **pregunta** antes de lanzar el dron y la cámara |
-| `INICIAR_DUAL.bat` | Igual en modo dual (`config/estacion_dual.json`, `QD2_MissionCtrl_Dual_PID_2D.slx`). **No volado**: falta el rigid body real del dron 2 y `red.ip_dron2` |
+| `INICIAR_DUAL.bat` | Igual en modo dual (`config/estacion_dual.json`, `QD2_MissionCtrl_Dual_PID_2D.slx`). Solo PID: con `version_control` = MPC en `estacion_dual.json` (Etapa 9, el MPC lee el mismo archivo) se niega a lanzar y lo dice; `DETENER_DUAL.bat` en ese caso detiene el binario MPC. **No volado**: falta el rigid body real del dron 2 y `red.ip_dron2` |
 | `DETENER_DRON.bat` | `quarc_run -q` del dron explorador del modo solo (`mision.dron_solo` de `config/estacion.json`). **Solo con el dron en el piso** |
 | `DETENER_DUAL.bat` | `quarc_run -q` de los **dos** drones (`config/estacion_dual.json`). Un dron sin `red.ip_dronN` se salta con aviso amarillo: detenlo con **Detener** en la pestaña Conexiones. **Solo con los dos en el piso** |
 

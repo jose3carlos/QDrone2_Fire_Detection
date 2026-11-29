@@ -876,6 +876,7 @@ function renderBotones(s) {
   const st = $$start();
   let motivo = '';
   if (!tel) motivo = 'Sin telemetría del puente';
+  else if (md.coincide === false && tel.version_name === 'MPC' && (md.config || {}).modo === 'solo_explorador') motivo = 'Tierra MPC es dual y lee config/estacion_dual.json: reinicia la estación con --config config/estacion_dual.json';
   else if (md.coincide === false) motivo = 'El modo de la config local no coincide con el del modelo de tierra (copia estacion.json a la PC y recompila)';
   else if ((s.camara || {}).coincide === false) motivo = s.camara.msg || 'El explorador no es el dron con la cámara (camara.dron)';
   else if (solo && !(tel.drones[n] || {}).tracked) motivo = `El dron ${n} (solo explorador) no está rastreado por OptiTrack`;

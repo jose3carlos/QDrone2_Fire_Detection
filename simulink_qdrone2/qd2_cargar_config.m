@@ -1,5 +1,5 @@
 function [cfg, P] = qd2_cargar_config(mdl, ruta_json)
-%QD2_CARGAR_CONFIG Lee config/estacion.json para los modelos Simulink de tierra.
+%QD2_CARGAR_CONFIG Lee config/estacion.json (o estacion_dual.json en MPC) para los modelos Simulink de tierra.
 %   qd2_cargar_config()          crea QD2CFG y QD2P en el workspace base.
 %   qd2_cargar_config(mdl)       además aplica la configuración al modelo
 %                                cargado 'mdl' (archivos .cal/.motive del
@@ -7,10 +7,25 @@ function [cfg, P] = qd2_cargar_config(mdl, ruta_json)
 %                                llama el InitFcn de QD2_MissionCtrl_Dual_*.
 %   [cfg, P] = qd2_cargar_config(..., ruta_json)  usa otro archivo JSON.
 %
-%   config/estacion.json es la ÚNICA fuente de verdad (compartida con la UI
-%   web). Esta función solo la lee; nunca la escribe.
+%   Qué JSON lee si no se da ruta_json (28-nov):
+%     - mdl de tierra MPC (el nombre contiene "MPC", sin importar mayúsculas:
+%       QD2_MissionCtrl_Dual_MPC, la copia qd2_tierra_prueba_mpc de
+%       qd2_probar_tierra) -> config/estacion_dual.json, la config del DUAL
+%       (el MPC es de 2 drones; estacion.json es la del solo explorador PID).
+%       Si no existe, estacion.json con un warning (qd2_cargar_config:sin_dual).
+%     - cualquier otro mdl o sin mdl -> config/estacion.json.
+%   _PID_2D no usa esta regla: su InitFcn ya pasa estacion_dual.json.
+%   OJO: el PostLoadFcn llama sin modelo (estacion.json): al ABRIR el MPC el
+%   mensaje del modo puede decir solo explorador; lo que se compila lo decide
+%   el InitFcn (qd2_cargar_config(bdroot)), que sí lee estacion_dual.json.
+%   web/preflight_lab.py (config_del_modelo) aplica la misma regla.
+%
+%   config/estacion.json y config/estacion_dual.json son las ÚNICAS fuentes de
+%   verdad (compartidas con la UI web). Esta función solo las lee; nunca las
+%   escribe.
 %
 %   QD2CFG (struct, workspace base):
+%     .archivo_json           ruta del JSON que se leyó
 %     .version_control        'PID' / 'MPC' (informativo)
 %     .optitrack.rb_ids       [rb_dron1 rb_dron2] -> rigid_body_ids del
 %                             bloque OptiTrack Trackables (parámetro evaluado)
@@ -55,8 +70,21 @@ dir_lib = fullfile(raiz, 'lib');
 if ~contains(path, dir_lib)
     addpath(dir_lib);
 end
+es_mpc = nargin >= 1 && ~isempty(mdl) && contains(upper(char(mdl)), 'MPC');
+es_pid = nargin >= 1 && ~isempty(mdl) && ~es_mpc && contains(upper(char(mdl)), 'PID');
 if nargin < 2 || isempty(ruta_json)
     ruta_json = fullfile(fileparts(raiz), 'config', 'estacion.json');
+    if es_mpc
+        % tierra MPC = dual (2 drones): lee la config del dual, no la del solo explorador
+        ruta_dual = fullfile(fileparts(raiz), 'config', 'estacion_dual.json');
+        if exist(ruta_dual, 'file')
+            ruta_json = ruta_dual;
+            fprintf('qd2_cargar_config: %s (MPC) lee %s\n', char(mdl), ruta_json);
+        else
+            warning('qd2_cargar_config:sin_dual', ...
+                'No encuentro %s: el modelo MPC %s usa %s.', ruta_dual, char(mdl), ruta_json);
+        end
+    end
 end
 if ~exist(ruta_json, 'file')
     error('qd2_cargar_config:sin_json', 'No encuentro %s', ruta_json);
@@ -107,9 +135,9 @@ cfg.optitrack = o;
 % ---- Versión (según el modelo que llama) --------------------------------------
 cfg.version_lib = 1;
 if strcmpi(cfg.version_control, 'MPC'), cfg.version_lib = 2; end
-if nargin >= 1 && ~isempty(mdl) && contains(char(mdl), 'MPC')
+if es_mpc
     cfg.version_lib = 2;
-elseif nargin >= 1 && ~isempty(mdl) && contains(char(mdl), 'PID')
+elseif es_pid
     cfg.version_lib = 1;
 end
 

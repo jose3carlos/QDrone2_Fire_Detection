@@ -1346,6 +1346,35 @@ fprintf('[config modo] %d casos de la tabla §1.2 OK; qd2_cargar_config: solo dr
     size(casos, 1), cfg1.modo_mision);
 end
 
+function test_config_mpc_lee_dual(tc)
+% 28-nov: tierra MPC (dual, 2 drones) sin ruta lee config/estacion_dual.json (el nombre lleva "MPC" en cualquier
+% mayúscula: QD2_MissionCtrl_Dual_MPC, la copia qd2_tierra_prueba_mpc de qd2_probar_tierra); PID y sin modelo,
+% config/estacion.json; una ruta explícita manda. Nombres de modelos NO cargados: no aplica nada ni escribe sello.
+raiz = fileparts(fileparts(fileparts(mfilename('fullpath'))));
+f_solo = fullfile(raiz, 'config', 'estacion.json');
+f_dual = fullfile(raiz, 'config', 'estacion_dual.json');
+n = randi(1e6);
+for mdl = {sprintf('qd2_no_cargado_MPC_%d', n), sprintf('qd2_tierra_prueba_mpc_%d', n)}
+    tc.assertFalse(bdIsLoaded(mdl{1}));
+    [cfg, P] = qd2_cargar_config(mdl{1});
+    tc.verifyEqual(cfg.archivo_json, f_dual, mdl{1});
+    tc.verifyEqual(cfg.version_lib, 2);
+    tc.verifyEqual(cfg.modo_mision, 'dual');                   % estacion_dual.json del repo: modo dual
+    tc.verifyEqual(P.modo_mision, 0);
+    tc.verifyTrue(isfinite(P.env_x(1)));                       % mision.limites_x, solo en el dual
+end
+[cfg, ~] = qd2_cargar_config(sprintf('qd2_no_cargado_PID_%d', n));
+tc.verifyEqual(cfg.archivo_json, f_solo);
+tc.verifyEqual(cfg.version_lib, 1);
+[cfg, ~] = qd2_cargar_config();
+tc.verifyEqual(cfg.archivo_json, f_solo);
+[cfg, ~] = qd2_cargar_config([], f_dual);
+tc.verifyEqual(cfg.archivo_json, f_dual);
+[cfg, ~] = qd2_cargar_config(sprintf('qd2_no_cargado_MPC_%d', n), f_solo);   % ruta explícita: manda
+tc.verifyEqual(cfg.archivo_json, f_solo);
+fprintf('[config MPC] MPC -> %s; PID / sin modelo -> %s; ruta explícita respetada\n', f_dual, f_solo);
+end
+
 function test_sello_config(tc)
 % Sello del build (<carpeta del .slx>/<modelo>.config_usada.jsonl) que lee web/preflight_lab.py: una línea por
 % llamada con el modelo cargado, sha256 y texto de la config, sha256 de lib/*.m + qd2_cargar_config.m, últimas 30

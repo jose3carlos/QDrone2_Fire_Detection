@@ -294,6 +294,84 @@ def test_modelo_por_modo(pf):
     assert pf.config_del_modelo("QD2_MissionCtrl_Dual_PID", "R").endswith(os.path.join("config", "estacion.json"))
 
 
+def test_mpc_lee_estacion_dual(pf, tmp_path):
+    """28-nov: tierra MPC (dual, 2 drones) lee config/estacion_dual.json, la misma regla que qd2_cargar_config
+    (nombre con "MPC" en cualquier mayúscula, sin ruta); si no existe, estacion.json como antes."""
+    raiz = str(tmp_path)
+    assert pf.config_del_modelo("QD2_MissionCtrl_Dual_MPC", raiz).endswith(os.path.join("config", "estacion.json"))
+    _par_configs(tmp_path)
+    for mdl in ("QD2_MissionCtrl_Dual_MPC", "qd2_tierra_prueba_mpc"):
+        assert pf.config_del_modelo(mdl, raiz) == os.path.join(raiz, "config", "estacion_dual.json"), mdl
+    assert pf.config_del_modelo("QD2_MissionCtrl_Dual_PID", raiz) == os.path.join(raiz, "config", "estacion.json")
+    assert pf.config_del_modelo("QD2_MissionCtrl_Dual_PID_2D", raiz) == os.path.join(raiz, "config", "estacion_dual.json")
+    # en el repo: el MPC lee la config del dual
+    assert pf.config_del_modelo(pf.modelo_tierra("MPC", False)) == os.path.join(PROJECT, "config", "estacion_dual.json")
+
+
+def test_mpc_con_config_solo_explorador_falla(pf, tmp_path, capsys, monkeypatch):
+    """--version MPC con la config de solo explorador: FALLA (el modelo MPC lee estacion_dual.json en dual; la
+    estación y el modelo tendrían modos distintos). Con estacion_dual.json y version_control = MPC, no; y
+    version_control = MPC solo en el dual no da el AVISO de revisar_par_dual (CLAVES_PROPIAS_DUAL)."""
+    monkeypatch.setattr(pf, "SQ", str(tmp_path))                  # sin .rt-win64 aquí
+    monkeypatch.setattr(pf, "RAIZ", str(tmp_path))                # config_del_modelo -> las copias de tmp
+    solo, dual = _par_configs(tmp_path)
+    falla = "[FALLA] versión MPC con estacion.json en modo solo explorador"
+    _editar(solo, lambda c: c.update(version_control="MPC"))
+    assert pf.main(["--config", solo, "--version", "MPC"]) == 1
+    out = capsys.readouterr().out
+    assert falla in out and "--config config\\estacion_dual.json" in out, out
+    _editar(solo, lambda c: c.update(version_control="PID"))
+    _editar(dual, lambda c: c.update(version_control="MPC"))
+    pf.main(["--config", dual, "--version", "MPC"])
+    out = capsys.readouterr().out
+    assert "versión MPC" not in out and "configs distintas" not in out and "[OK   ] version_control = MPC" in out, out
+    assert "[OK   ] estacion_dual.json = estacion.json salvo" in out and "difiere de estacion.json" not in out, out
+    pf.main(["--config", solo])                                    # solo explorador PID: nada de esto
+    assert "versión MPC con" not in capsys.readouterr().out
+    # version_control = MPC en estacion.json (el procedimiento viejo) sin --version: decirle que vuelva a PID
+    _editar(solo, lambda c: c.update(version_control="MPC"))
+    pf.main(["--config", solo])
+    out = capsys.readouterr().out
+    assert "[FALLA] version_control = MPC en estacion.json, que es de solo explorador" in out and "PID" in out, out
+    # el archivo que lee el MPC también está en solo explorador (mismo modo que la estación): solo AVISO de validación
+    _editar(dual, lambda c: c["mision"].update(modo="solo_explorador"))
+    pf.main(["--config", solo, "--version", "MPC"])
+    out = capsys.readouterr().out
+    assert "versión MPC con" not in out and "validado solo en PID" in out, out
+
+
+def test_build_mpc_compara_con_la_config_que_lee(arbol):
+    """El build del MPC (sello hecho con estacion_dual.json, la que lee su InitFcn) se compara con estacion_dual.json
+    aunque la estación pase otra --config: la diferencia entre las dos es solo AVISO, no FALLA de recompilar; un
+    cambio en estacion_dual.json sí da FALLA aunque la --config no cambie."""
+    pf = arbol.pf
+    dual = os.path.join(arbol.raiz, "config", "estacion_dual.json")
+    arbol.escribir(arbol.cfg, json.dumps({"mision": {"modo": "dual"}}))
+    arbol.escribir(dual, json.dumps({"mision": {"modo": "dual", "limites_x": [-1.35, 1.2]}}))
+    mdl = "QD2_MissionCtrl_Dual_MPC"
+    arbol.rt = os.path.join(arbol.carpeta, mdl + ".rt-win64")
+    arbol.sello = os.path.join(arbol.carpeta, mdl + ".config_usada.jsonl")
+    cfg0 = arbol.cfg
+    arbol.cfg = dual                                              # el sello lo escribe el InitFcn con estacion_dual.json
+    arbol.linea_sello(arbol.t0 + 80, modelo=mdl, texto=open(dual, encoding="utf-8").read())
+    arbol.cfg = cfg0
+    arbol.build(arbol.t0 + 100)
+    rev = lambda c: correr(pf.revisar_build, c, "MPC", False, arbol.carpeta, arbol.sq, raiz=arbol.raiz)  # noqa: E731
+    out = rev(arbol.cfg)
+    assert not niveles(out, "FALLA") and niveles(out, "OK"), out
+    assert any("configs distintas" in t for t in niveles(out, "AVISO")), out
+    assert not niveles(rev(dual), "AVISO") and not niveles(rev(dual), "FALLA")
+    arbol.escribir(dual, json.dumps({"mision": {"modo": "dual", "limites_x": [-1.35, 1.2], "tol_xy": 0.2}}),
+                   arbol.t0 + 200)
+    for c in (arbol.cfg, dual):
+        f = niveles(rev(c), "FALLA")
+        assert len(f) == 1 and "recompila QD2_MissionCtrl_Dual_MPC" in f[0] and "mision.tol_xy" in f[0], (c, f)
+    # sin .rt-win64: no manda a los INICIAR_*.bat (solo compilan PID)
+    os.remove(arbol.rt)
+    f = niveles(rev(dual), "FALLA")
+    assert len(f) == 1 and "QD2_MissionCtrl_Dual_MPC.rt-win64" in f[0] and "solo compilan los PID" in f[0], f
+
+
 class Arbol:
     """raiz/config/estacion.json, raiz/simulink_qdrone2/{qd2_cargar_config.m, lib/*.m}, versiones/R2022a."""
 
@@ -474,7 +552,7 @@ def test_build_sello_solo_claves_que_lee_el_modelo(arbol):
     assert any("(formato)" in t for t in niveles(arbol.revisar(), "INFO"))
     # claves que lee el modelo: FALLA con su nombre (y no las de la estación)
     for ruta, valor in (("mision.tol_xy", 0.13), ("pista.vertices", [[0, 0], [2, 0]]), ("vision.radio_cluster_m", 0.3),
-                        ("red.puerto_dron1", 18011), ("version_control", "MPC"), ("optitrack.archivo_motive", "x.motive"),
+                        ("red.puerto_dron1", 18011), ("optitrack.archivo_motive", "x.motive"),
                         ("mision.limites_y", [-1.0, 1.0])):
         c = json.loads(texto)
         c["red"]["ip_dron1"] = "10.0.0.5"
@@ -483,6 +561,14 @@ def test_build_sello_solo_claves_que_lee_el_modelo(arbol):
         arbol.escribir(arbol.cfg, json.dumps(c), arbol.t0 + 200)
         f = niveles(arbol.revisar(), "FALLA")
         assert len(f) == 1 and f"({ruta})" in f[0] and "recompila" in f[0], (ruta, f)
+    # version_control (28-nov): solo mensajes en qd2_cargar_config, la versión la fija el nombre del modelo; el dual
+    # PID y el MPC comparten estacion_dual.json -> cambiarla no pide recompilar
+    c = json.loads(texto)
+    c["version_control"] = "MPC"
+    arbol.escribir(arbol.cfg, json.dumps(c), arbol.t0 + 200)
+    out = arbol.revisar()
+    assert not niveles(out, "FALLA") and any("version_control" in t and "no hace falta" in t
+                                             for t in niveles(out, "INFO")), out
     c = json.loads(texto)
     del c["pista"]
     arbol.escribir(arbol.cfg, json.dumps(c), arbol.t0 + 200)

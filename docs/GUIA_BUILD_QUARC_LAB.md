@@ -14,7 +14,7 @@ Leído de la configuración activa de cada `.slx` (22-nov-2026):
 |---|---|---|---|---|---|
 | Tierra PID | `versiones/<release>/QD2_MissionCtrl_Dual_PID.slx` | `quarc_win64.tlc` (`Configuration1`) | `QUARC win64 \| nmake (64-bit Windows)` | `QD2_MissionCtrl_Dual_PID.rt-win64`, corre en la PC en external mode. Solo explorador: lee `config/estacion.json` | 4 |
 | Tierra PID dual | `versiones/R2022a/QD2_MissionCtrl_Dual_PID_2D.slx` | igual | igual | `QD2_MissionCtrl_Dual_PID_2D.rt-win64`. Dual (2 drones): su `InitFcn` lee `config/estacion_dual.json` | 8 |
-| Tierra MPC | `versiones/<release>/QD2_MissionCtrl_Dual_MPC.slx` | `quarc_win64.tlc` (`Configuration1`) | igual | `QD2_MissionCtrl_Dual_MPC.rt-win64` | 9 |
+| Tierra MPC | `versiones/<release>/QD2_MissionCtrl_Dual_MPC.slx` | `quarc_win64.tlc` (`Configuration1`) | igual | `QD2_MissionCtrl_Dual_MPC.rt-win64` (dual: su `InitFcn` lee `config/estacion_dual.json`) | 9 |
 | Dron MPC | `versiones/<release>/QD2_DroneStack_MPC.slx` | `quarc_linux_qdrone2.tlc` (`Linux64 Configuration`) | `QUARC linux_qdrone2 \| gmake (64-bit Windows)` | `QD2_DroneStack_MPC.rt-linux_qdrone2` en `binarios_dron` | 9 |
 | Dron PID | — | — | — | **No se compila**: es el binario original del Equipo2 (`binarios_dron/QD2_DroneStack_PID_2021a.rt-linux_qdrone2`, md5 `00d4d46e7a2e07158690fe98a9b756af`) | 6 |
 
@@ -144,7 +144,7 @@ qc_get_model_arguments(mdl)             % sin error; con -URI_Host ...:18001 y -
 qc_get_target_uri(mdl)                  % sin error
 ```
 - En la consola deben salir `qd2_cargar_config: calibration_file <- …` y `rigid_body_file <- …` con las rutas del día (si cambiaron respecto al modelo).
-- Repite con `QD2_MissionCtrl_Dual_MPC.slx`.
+- Repite con `QD2_MissionCtrl_Dual_MPC.slx`: su `InitFcn` lee `config\estacion_dual.json` (la consola dice `(MPC) lee …estacion_dual.json`), así que las rutas de Motive que imprime son las de ese archivo; si aún no se copió lo del día (Etapa 8-0) pueden no coincidir y no es error.
 - Para el dron MPC: `get_param(bdroot, 'SystemTargetFile')` debe dar `quarc_linux_qdrone2.tlc`, y `qc_get_target_uri(bdroot)` debe dar `tcpip://192.168.2.16:17000?keep_alive=1` (es lo que dio en la laptop).
 
 ## 2. Paso a paso
@@ -177,7 +177,7 @@ qc_start_model(mdl, 'external')         % qc_start_model.html
 
 **Dual (etapa 8):** lo mismo con `QD2_MissionCtrl_Dual_PID_2D.slx` (o `laboratorio\INICIAR_DUAL.bat`), que lee `config/estacion_dual.json`; antes, Stop del modelo de solo explorador y copiar a `estacion_dual.json` lo medido en el día (checklist, Etapa 8-0). Debe aparecer `QD2_MissionCtrl_Dual_PID_2D.rt-win64` y la consola decir `modo dual (2 drones)`.
 
-Después de **cualquier** cambio de la config que lea Simulink (`estacion.json`, o `estacion_dual.json` con `_PID_2D`) (Motive, rigid bodies, `bias_z`, pista, `mision.*`, puertos): Stop (`qc_stop_model(mdl)` o el botón Stop) → build de nuevo → Connect → Start. Conectar al binario anterior no relee el JSON (`pid/README.md`, "Abrir en el laboratorio").
+Después de **cualquier** cambio de la config que lea Simulink (`estacion.json`, o `estacion_dual.json` con `_PID_2D` y el MPC) (Motive, rigid bodies, `bias_z`, pista, `mision.*`, puertos): Stop (`qc_stop_model(mdl)` o el botón Stop) → build de nuevo → Connect → Start. Conectar al binario anterior no relee el JSON (`pid/README.md`, "Abrir en el laboratorio").
 
 ### 2.2 Estación web
 ```bat
@@ -215,6 +215,7 @@ quarc_run -q -t tcpip://<IP_dronN>:17000 QD2_DroneStack_PID_2021a.rt-linux_qdron
 
 ### 2.4 Modelo de tierra MPC (etapa 9)
 Igual que §2.1, con `QD2_MissionCtrl_Dual_MPC.slx` de la **misma carpeta** que el dron MPC. Antes, en la UI → Misión → versión **MPC** (`version_control`), para que Conexiones genere los comandos del binario MPC. La estación debe decir "Modelo MPC", sin aviso amarillo.
+- **Config (28-nov):** el MPC es **dual** y su `InitFcn` (`qd2_cargar_config(bdroot)`) lee `config\estacion_dual.json`, igual que `_PID_2D`; antes leía `config\estacion.json`, que hoy está en solo explorador. La estación va con `--config ..\config\estacion_dual.json` y la versión **MPC** de la UI se guarda en ese archivo. En la consola del build debe salir `qd2_cargar_config: QD2_MissionCtrl_Dual_MPC (MPC) lee ...\config\estacion_dual.json` y `modo dual (2 drones)`. Al **abrir** el modelo, el `PostLoadFcn` (sin modelo) todavía imprime el modo de `estacion.json` (puede decir solo explorador): no cuenta, lo que se compila lo decide el `InitFcn`. Preflight: `preflight_lab.py --config config\estacion_dual.json --version MPC`.
 
 ### 2.5 Modelo a bordo MPC (`quarc_linux_qdrone2`, etapa 9)
 Se compila **antes** de arrancar tierra MPC (o con tierra detenida): no hace falta ningún dron en el aire.
