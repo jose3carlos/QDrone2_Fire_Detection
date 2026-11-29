@@ -415,3 +415,31 @@ A las 15:33 se lanzó el dual PID con la calibración del 20-nov (`archivo_cal` 
 Así que los `bias_z` siguen sirviendo.
 
 **Regla:** si otro equipo recalibra, hay que usar su calibración más reciente; la vieja deja de corresponder a las cámaras. El solo explorador (`estacion.json`) no se cambió.
+
+### 29-nov tarde: cuatro misiones más y dos videos de la interfaz
+
+Con la calibración de OptiTrack del Team3:
+
+| Vuelo | Versión | Resultado | START → DONE |
+|---|---|---|---|
+| `vuelo_154123` | PID | 6/6, DONE sin alertas | ~138 s |
+| `vuelo_161822` | PID | DONE sin alertas, 4/4: 61 detecciones de "toma" rechazadas por "lejos del tubo" | ~131 s |
+| `vuelo_162546` | PID, **video** `29Nov26_PID.mp4` | 6/6, DONE sin alertas | ~140 s |
+| `vuelo_164516` | versión MPC, **video** `29Nov26_CrackheadMode.mp4` | 6/6, DONE sin alertas | ~107 s (−24 %) |
+
+- **Videos:** el usuario los grabó de la estación web y los dejó en la carpeta `Equipo2`.
+  - En el repo están en `docs/informe_vuelo_dual_29nov/videos/` con nombres por vuelo (`vuelo_162546_interfaz_PID.mp4` y `vuelo_164516_interfaz_version_MPC.mp4`), copiados sin cambios (mismo md5).
+  - Se guardan con **Git LFS** (`*.mp4` en `.gitattributes`): pesan 60 y 56 MiB, y GitHub avisa desde 50 MiB y rechaza desde 100 MiB.
+  - Para bajarlos, un clon necesita `git lfs install` y `git lfs pull`. Sin LFS solo se ve un archivo puntero de texto; el resto del repo funciona igual.
+- **En `vuelo_164516` el MPC a bordo no mandó:**
+  - `log_29-Nov-2026_16-43-40_RespuestaMPC.mat` da `mpc_status` = 4 en los dos drones desde FSM 4 (96.0 s de Simulink) hasta el aterrizaje, y nunca 0;
+  - **queda comprobado en un lanzamiento real que `INICIAR_DUAL.bat` (opción MPC) deja `MPC Mode` en PID Backup**, que estaba pendiente;
+  - para volar con el MPC hay que pasar el switch a MPC a mano con los dos en HOVER_READY, como en `vuelo_060324`;
+  - por eso esta misión se compara con la `vuelo_052649` (lógica MPC en tierra, PID a bordo), no con la `vuelo_060324`.
+- **PID contra versión MPC en PID Backup (16:25 contra 16:45):**
+  - MISSION 108.9 contra 79.7 s, y primera visita a los 61 contra 15 s;
+  - error z p95 del explorador 5.0 contra 9.2 cm;
+  - apilados 2.3 s, con horizontal mínima 0.12 m, Δz mínima 0.81 m y respondedor 0.12 m bajo su consigna.
+- `config/estacion_dual.json` quedó con `version_control` = MPC porque el lanzador lo cambia solo al elegir. No se sube: el repo sigue proponiendo PID.
+
+Métricas y figuras en `docs/informe_vuelo_dual_29nov/pid_1625/` y `mpc_1645/`; informe §7.7.

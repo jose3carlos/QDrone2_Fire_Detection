@@ -1,0 +1,192 @@
+{
+  "vuelo": "vuelo_164516",
+  "fecha": "2026-11-29T16:45:16",
+  "config": "config/estacion_dual.json",
+  "modo": "dual",
+  "duracion_registro_s": 121.88,
+  "fases": [
+    {
+      "estado": "ASSIGN_ROLES",
+      "inicio_s": 0.0,
+      "fin_s": 10.04,
+      "duracion_s": 10.04
+    },
+    {
+      "estado": "TAKEOFF",
+      "inicio_s": 10.06,
+      "fin_s": 19.96,
+      "duracion_s": 9.9
+    },
+    {
+      "estado": "HOVER_READY",
+      "inicio_s": 19.98,
+      "fin_s": 21.96,
+      "duracion_s": 1.98
+    },
+    {
+      "estado": "MISSION",
+      "inicio_s": 21.98,
+      "fin_s": 101.66,
+      "duracion_s": 79.68
+    },
+    {
+      "estado": "RETURN_HOME",
+      "inicio_s": 101.68,
+      "fin_s": 110.64,
+      "duracion_s": 8.96
+    },
+    {
+      "estado": "LANDING",
+      "inicio_s": 110.66,
+      "fin_s": 116.96,
+      "duracion_s": 6.3
+    },
+    {
+      "estado": "DONE",
+      "inicio_s": 116.98,
+      "fin_s": 121.88,
+      "duracion_s": 4.9
+    }
+  ],
+  "drones": {
+    "1": {
+      "tiempo_en_el_aire_s": 97.7,
+      "recorrido_horizontal_m": 11.48,
+      "z_max_m": 1.723,
+      "error_xy_mision_m": {
+        "media": 0.172,
+        "p95": 0.379,
+        "max": 0.459,
+        "n": 4434
+      },
+      "error_z_mision_m": {
+        "media": 0.017,
+        "p95": 0.092,
+        "max": 0.173,
+        "n": 4434
+      },
+      "cortes_rastreo_en_el_aire": 0,
+      "corte_mas_largo_s": 0.0,
+      "deslizamiento_despegue_m": 0.213,
+      "home_final_xy": [
+        -0.9,
+        -0.07
+      ]
+    },
+    "2": {
+      "tiempo_en_el_aire_s": 94.8,
+      "recorrido_horizontal_m": 14.72,
+      "z_max_m": 0.835,
+      "error_xy_mision_m": {
+        "media": 0.235,
+        "p95": 0.506,
+        "max": 0.571,
+        "n": 4434
+      },
+      "error_z_mision_m": {
+        "media": 0.014,
+        "p95": 0.059,
+        "max": 0.122,
+        "n": 4434
+      },
+      "cortes_rastreo_en_el_aire": 0,
+      "corte_mas_largo_s": 0.0,
+      "deslizamiento_despegue_m": 0.485,
+      "home_final_xy": [
+        0.67,
+        0.01
+      ]
+    }
+  },
+  "separacion_minima_m": {
+    "valor": 0.12,
+    "t_s": 31.58
+  },
+  "objetivos_visitados": 6,
+  "objetivos_conocidos": 6,
+  "tiempos_visita_s": [
+    37.12,
+    52.72,
+    62.24,
+    81.94,
+    95.64,
+    101.68
+  ],
+  "objetivos": [
+    {
+      "id": 1,
+      "clase": "toma",
+      "x": -1.22,
+      "y": -1.556,
+      "confianza": 0.918,
+      "observaciones": 21,
+      "dist_tubo_m": 0.062,
+      "primera_obs_s_desde_mission": 3.69
+    },
+    {
+      "id": 2,
+      "clase": "fuego",
+      "x": -0.51,
+      "y": -1.468,
+      "confianza": 0.92,
+      "observaciones": 53,
+      "dist_tubo_m": 0.019,
+      "primera_obs_s_desde_mission": 4.35
+    },
+    {
+      "id": 3,
+      "clase": "fuego",
+      "x": 1.219,
+      "y": -1.188,
+      "confianza": 0.929,
+      "observaciones": 110,
+      "dist_tubo_m": 0.3,
+      "primera_obs_s_desde_mission": 16.04
+    },
+    {
+      "id": 4,
+      "clase": "toma",
+      "x": -1.089,
+      "y": 1.372,
+      "confianza": 0.923,
+      "observaciones": 35,
+      "dist_tubo_m": 0.039,
+      "primera_obs_s_desde_mission": 45.59
+    },
+    {
+      "id": 5,
+      "clase": "fuego",
+      "x": 0.321,
+      "y": 1.371,
+      "confianza": 0.918,
+      "observaciones": 81,
+      "dist_tubo_m": 0.026,
+      "primera_obs_s_desde_mission": 52.24
+    },
+    {
+      "id": 6,
+      "clase": "toma",
+      "x": 1.019,
+      "y": 1.472,
+      "confianza": 0.917,
+      "observaciones": 61,
+      "dist_tubo_m": 0.069,
+      "primera_obs_s_desde_mission": 58.46
+    }
+  ],
+  "observaciones_camara": {
+    "total": 361,
+    "bajo_umbral": 0,
+    "conteos": {
+      "toma": {
+        "aceptada": 117
+      },
+      "fuego": {
+        "aceptada": 244
+      }
+    },
+    "duracion_registro_s": 79.7,
+    "tasa_obs_hz": 5.52,
+    "hueco_max_s": 17.21
+  }
+}

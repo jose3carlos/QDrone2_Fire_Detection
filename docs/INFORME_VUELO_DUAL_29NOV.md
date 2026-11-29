@@ -256,6 +256,66 @@ el respondedor se hundió: el feedforward cubría solo un tercio. A 0.5 m en hor
 Métricas y figuras en `docs/informe_vuelo_dual_29nov/mpc_0603/`. Método y límites de la medida en
 `docs/HALLAZGOS_PC_LAB_23NOV.md`.
 
+### 7.7 Misiones de la tarde con video de la interfaz (`vuelo_162546` y `vuelo_164516`)
+
+Por la tarde se volaron cuatro misiones duales más, ya con la calibración de OptiTrack del Team3 (13:43). Las dos
+últimas se grabaron en video desde la estación web:
+
+| Video | Vuelo | Duración | Qué se ve |
+|---|---|---|---|
+| [`vuelo_162546_interfaz_PID.mp4`](informe_vuelo_dual_29nov/videos/vuelo_162546_interfaz_PID.mp4) | misión **PID**, 16:25 | 2 min 21 s | la estación desde el despegue hasta el regreso a home: vista 3D, mapa 2D, detecciones y el guard de separación reteniendo al respondedor |
+| [`vuelo_164516_interfaz_version_MPC.mp4`](informe_vuelo_dual_29nov/videos/vuelo_164516_interfaz_version_MPC.mp4) | misión **versión MPC**, 16:45 | 2 min 33 s | el lanzador (`INICIAR_DUAL.bat`, opción MPC), los switches Arm / Takeoff en Simulink y la misión en la estación hasta el final de MISSION, con apilado permitido |
+
+![Estación durante la misión PID](informe_vuelo_dual_29nov/videos/vuelo_162546_cuadro.jpg)
+
+**Las dos terminaron en DONE sin alertas, con 6 detecciones y 6 visitas.**
+
+**Importante: en la misión de las 16:45 no mandó el MPC a bordo.** El registro de la respuesta de los drones
+(`log_29-Nov-2026_16-43-40_RespuestaMPC.mat`) da `mpc_status` = 4 (PID elegido, switch `MPC Mode` en PID Backup)
+en los dos drones desde FSM 4 hasta el aterrizaje, y nunca 0. Así:
+
+- se confirma que el lanzador deja `MPC Mode` en PID Backup al arrancar, como se diseñó;
+- el switch no se pasó a MPC en HOVER_READY, así que **esta misión equivale a la `vuelo_052649` (§7.5)**: lógica
+  de misión de la versión MPC en tierra y PID de respaldo a bordo.
+
+| | PID (`vuelo_162546`) | Versión MPC en PID Backup (`vuelo_164516`) | Diferencia |
+|---|---|---|---|
+| TAKEOFF / HOVER_READY | 9.8 / 2.0 s | 9.9 / 2.0 s | = |
+| **MISSION** | **108.9 s** | **79.7 s** | **−29.2 s (−27 %)** |
+| RETURN_HOME | 12.8 s | 9.0 s | −3.8 s |
+| LANDING | 6.4 s | 6.3 s | = |
+| **START → DONE** | **~140 s** | **~107 s** | **−33 s (−24 %)** |
+| Visitas (s desde MISSION) | 61, 68, 78, 91, 98, 109 | 15, 31, 40, 60, 74, 80 | primera visita 45 s antes |
+| Tiempo en el aire, dron 1 / dron 2 | 131 / 128 s | 98 / 95 s | |
+| Recorrido horizontal, dron 1 / dron 2 | 12.8 / 17.3 m | 11.5 / 14.7 m | |
+| Error xy media / p95, dron 1 | 0.14 / 0.33 m | 0.17 / 0.38 m | |
+| Error xy media / p95, dron 2 | 0.20 / 0.47 m | 0.24 / 0.51 m | |
+| Error z media / p95 / máx., dron 1 (1.55 m) | 0.014 / 0.050 / 0.166 m | 0.017 / 0.092 / 0.173 m | |
+| Error z media / p95 / máx., dron 2 (0.75 m) | 0.009 / 0.029 / 0.092 m | 0.014 / 0.059 / 0.122 m | |
+| Cortes de rastreo en el aire | 1 / 0 | 0 / 0 | |
+| Separación horizontal mínima | 1.21 m | 0.12 m (apilados, Δz ≥ 0.81 m) | |
+| Detectados / visitados | 6 / 6 | 6 / 6 | |
+
+**Lectura.**
+
+- **Tiempo:** se repite lo de la mañana. La lógica de la versión MPC permite apilarse y el respondedor sale a la
+  primera pieza casi de inmediato (15 s contra 61 s), así que la misión dura un 24 % menos. En la mañana la
+  diferencia fue del 32 % porque el regreso a home del PID tardó más (35 s contra 13 s esta vez).
+- **Altura del explorador:** con el PID de respaldo, el p95 del error en z subió de 5.0 a 9.2 cm, igual que en
+  §7.5 (8.3 cm). Solo el MPC a bordo lo bajó a 1.2 cm (§7.6).
+- **Apilado:** 2.3 s con el explorador pasando sobre el respondedor rumbo al waypoint 1 (horizontal mínima
+  0.12 m). La Δz se mantuvo en 0.81 m o más; el respondedor bajó hasta 0.63 m, 0.12 m bajo su consigna.
+- **Batería** (versión MPC, que la reporta): de 16.4 V en reposo a 14.6 V (dron 1) y 14.9 V (dron 2) al aterrizar.
+
+Las otras dos misiones de la tarde, sin video, fueron PID:
+
+- `vuelo_154123`: 6/6, DONE, START → DONE ~138 s.
+- `vuelo_161822`: DONE con solo 4 piezas detectadas y visitadas. La estación rechazó 61 detecciones de "toma" por
+  quedar lejos del tubo, y las otras dos piezas no quedaron registradas.
+
+Métricas y figuras en `docs/informe_vuelo_dual_29nov/pid_1625/` y `mpc_1645/`. Videos y cuadros en
+`docs/informe_vuelo_dual_29nov/videos/` (guardados con Git LFS).
+
 ## 8. Discusión, limitaciones y trabajo futuro
 
 - **Rastreo**: el sistema depende de patrones de marcadores distintos entre drones. Mover un marcador obliga a
@@ -289,6 +349,7 @@ Métricas y figuras en `docs/informe_vuelo_dual_29nov/mpc_0603/`. Método y lím
 | Métricas y figuras | `docs/informe_vuelo_dual_29nov/` (versión MPC: `mpc_0526/`) |
 | Misión con MPC a bordo (§7.6) | `web/datos/vuelos/2026-11-29/vuelo_060324_simulink.*` y `mision_mpc_0603/` (respuesta de los drones) |
 | Misión versión MPC (§7.5) | `web/datos/vuelos/2026-11-29/vuelo_052649_simulink.tel.jsonl.gz`, `.jsonl` y `mision_mpc_0526/` (respuesta de los drones) |
+| Misiones de la tarde con video (§7.7) | `web/datos/vuelos/2026-11-29/vuelo_162546_simulink.*`, `vuelo_164516_simulink.*` y `mision_mpc_1645/` (respuesta de los drones); videos en `docs/informe_vuelo_dual_29nov/videos/` (Git LFS) |
 
 Regenerar métricas y figuras (desde la raíz del repo, con el venv de la estación):
 
@@ -315,3 +376,7 @@ Ver el vuelo de nuevo en la estación (solo lectura): desde `web`,
 | `vuelo_051253` | versión MPC (MPC reajustado + observadores) | el dron 1 oscilaba al despegar y se volteó; controlador a bordo sin registrar |
 | `vuelo_052649` | versión MPC, PID Backup todo el vuelo | **misión completa: 6 detecciones, 6 visitas, DONE sin alertas, 32 % más rápida** |
 | `vuelo_060324` | versión MPC, **MPC a bordo** desde HOVER_READY | **misión completa con MPC: 6/6, DONE sin alertas; error z del explorador p95 1.2 cm** |
+| `vuelo_154123` | PID, calibración del Team3 | misión completa: 6/6, DONE sin alertas |
+| `vuelo_161822` | PID | DONE sin alertas con 4/4 (las otras dos no se registraron; tomas rechazadas por "lejos del tubo") |
+| `vuelo_162546` | PID, **con video** | **misión completa: 6/6, DONE sin alertas** (§7.7) |
+| `vuelo_164516` | versión MPC, PID Backup todo el vuelo, **con video** | **misión completa: 6/6, DONE sin alertas, 24 % más rápida que `vuelo_162546`** (§7.7) |
