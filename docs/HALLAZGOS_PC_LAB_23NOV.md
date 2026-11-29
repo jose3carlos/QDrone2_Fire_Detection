@@ -297,3 +297,39 @@ Binario `3ca89ed2…` en los dos drones, modo misión, streamer en el dron 1. Ba
 **Sobre el vuelo de las 05:12.** Con el registro se confirma que el procedimiento (PID Backup al despegar) se puede seguir y queda medido. En el de las 05:12 no hay registro, así que sigue sin saberse qué controlador volaba cuando el dron 1 se volteó.
 
 **Siguiente:** repetir la misión y, con los dos en HOVER_READY o ya en MISSION, pasar MPC Mode a **MPC**. Confirmar en el registro que `mpc_status` cambia de 4 a 0 y comparar los errores con esta misma tabla.
+
+### 29-nov 06:03: primera misión dual volada con el MPC a bordo (`vuelo_060324`)
+
+Binario `3ca89ed2…` en los dos drones, modo misión, baterías al 100 % (16.40 / 16.40 V en reposo). Homes en (−0.82, 0.00) y (0.59, 0.04). Tabla de objetivos vaciada antes de arrancar.
+
+- **Misión completa sin alertas:** TAKEOFF → HOVER_READY → MISSION → RETURN_HOME → LAND ALL → DONE, 6 detectados y 6 visitados.
+- **El registro (`log_29-Nov-2026_06-02-32_RespuestaMPC.mat`) confirma que volaron con el MPC:**
+  - despegue en PID Backup (`mpc_status` = 4) desde FSM 4;
+  - cambio a **`mpc_status` = 0 (MPC aplicado) en los dos a la vez, a los 1.4 s de HOVER_READY**;
+  - MPC en MISSION, RETURN_HOME y el aterrizaje: **107.7 s el dron 1 y 104.4 s el dron 2**, nunca en estado 1 (sin converger) ni 2 (entrada inválida).
+- Sin oscilación: roll y pitch del dron 1 (OptiTrack) ≤ 2.6° / 5.9° en todo el vuelo.
+
+| | PID (`vuelo_022820`) | Lógica MPC, PID Backup (`vuelo_052649`) | **MPC a bordo (`vuelo_060324`)** |
+|---|---|---|---|
+| START → DONE | ~165 s | ~112 s | **~120 s** |
+| MISSION | 111.5 s | 78.4 s | **92.0 s** |
+| RETURN_HOME | 35.2 s | 15.4 s | **9.7 s** |
+| Visitas (s desde MISSION) | 62, 68, 78, 94, 102, 112 | 16, 27, 36, 60, 71, 78 | **20, 26, 34, 64, 84, 92** |
+| Error xy media / p95, dron 1 | 0.13 / 0.32 m | 0.16 / 0.37 m | 0.18 / 0.41 m |
+| Error xy media / p95, dron 2 | 0.17 / 0.44 m | 0.21 / 0.49 m | 0.23 / 0.55 m |
+| **Error z media / p95 / máx., dron 1 (1.55 m)** | 0.013 / 0.054 / 0.155 m | 0.014 / 0.083 / 0.166 m | **0.005 / 0.012 / 0.041 m** |
+| Error z media / p95 / máx., dron 2 (0.75 m) | 0.008 / 0.018 / 0.072 m | 0.013 / 0.049 / 0.129 m | 0.011 / 0.039 / 0.185 m |
+| Cortes de rastreo en el aire (dron 1 / dron 2) | 1 / 15 | 5 / 0 | 3 / 0 |
+| Separación horizontal mínima | 1.08 m | 0.12 m | 0.005 m (apilados) |
+| Visitados | 6/6 | 6/6 | 6/6 |
+
+**Lectura.**
+- **Altura:** el MPC sigue mucho mejor la altura del explorador: p95 de 1.2 cm contra 5.4 cm del PID, gracias al observador de perturbación en z.
+- **Seguimiento horizontal:** algo peor que el PID (5 cm más de error medio), por los pesos xy más suaves que hicieron falta para no oscilar con el retardo de actitud.
+- **Tiempo:** la misión dura un 27 % menos que la PID. Se gana sobre todo en el regreso (9.7 s): con la lógica de la versión MPC no hay que esquivar en horizontal.
+
+**Apilado (pendiente de seguridad).**
+- Estuvieron apilados (horizontal < 0.5 m) **12.7 s**, y en un momento el explorador quedó justo encima (0.005 m).
+- **La Δz mínima fue 0.70 m**, debajo de `dz_min` = 0.8 m: el respondedor bajó hasta **0.185 m** por el downwash, más que con el PID en PID Backup (0.129 m) y más que el criterio de 0.10 m de la Etapa 9c.
+- El feedforward de downwash usa `F0` = 5.9 N, que es un **supuesto**; con este vuelo se puede medir el valor real.
+- Mientras tanto conviene subir `z_E`, o que la tierra exija más Δz, antes de más vuelos apilados.
