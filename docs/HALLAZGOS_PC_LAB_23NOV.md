@@ -276,3 +276,24 @@ d = load('log_<fecha>_RespuestaMPC.mat'); M = d.mpc_resp_data;   % 17 x N
 t = M(1,:); fsm1 = M(3,:); mpc1 = M(5,:); T1 = M(6,:); roll1 = M(7,:); pitch1 = M(8,:);
 fsm2 = M(11,:); mpc2 = M(13,:);
 ```
+
+### 29-nov 05:26: misión dual con el binario MPC completa (`vuelo_052649`), pero volada en PID Backup
+
+Binario `3ca89ed2…` en los dos drones, modo misión, streamer en el dron 1. Baterías 16.30 / 16.17 V en reposo. Homes en (−0.68, −0.05) y (0.64, 0.07). Fue el primer vuelo con el registro del estado del MPC a bordo (`log_29-Nov-2026_05-25-35_RespuestaMPC.mat`, copiado en `web/datos/vuelos/2026-11-29/mision_mpc_0526/`).
+
+- **Misión completa sin alertas:** TAKEOFF → HOVER_READY → MISSION (78.4 s) → RETURN_HOME → LAND ALL → DONE. 6 objetivos detectados y 6 visitados; los dos aterrizaron en su home.
+- **El registro muestra `mpc_status` = 4 en los dos drones durante todo el vuelo** (FSM 4 → 5 → 6): **voló el PIV con el MPC en sombra; el switch nunca se pasó a MPC.** Es una misión con el binario MPC, no una misión volada por el MPC.
+- Despegue limpio esta vez: el dron 1 se deslizó 0.13 m y el dron 2 0.49 m. El registro muestra que el PIV del dron 2 pidió 0.457 rad (26°) de pitch al entrar a FSM 4, para corregir el deslizamiento.
+- **Apilado:** 2.4 s al empezar MISSION, con el explorador pasando sobre el respondedor rumbo al waypoint 1. Distancia horizontal mínima 0.118 m y Δz mínima 0.82 m. El respondedor bajó hasta 0.129 m por el downwash (el criterio de la 9c pide ≤ 0.10 m), volando con PID.
+
+| | Este vuelo (binario MPC, PID Backup) | Misión PID `vuelo_022820` (binario del Equipo2) |
+|---|---|---|
+| Error xy en MISSION, dron 1: media / p95 | 0.162 / 0.366 m | 0.128 / 0.319 m |
+| Error xy en MISSION, dron 2: media / p95 | 0.210 / 0.490 m | 0.167 / 0.444 m |
+| Error z en MISSION: p95 dron 1 / dron 2 | 0.083 / 0.049 m | 0.054 / 0.018 m |
+| Cortes de rastreo en el aire, dron 1 / dron 2 | 5 / 0 | 1 / 15 |
+| Visitados | 6 / 6 | 6 / 6 |
+
+**Sobre el vuelo de las 05:12.** Con el registro se confirma que el procedimiento (PID Backup al despegar) se puede seguir y queda medido. En el de las 05:12 no hay registro, así que sigue sin saberse qué controlador volaba cuando el dron 1 se volteó.
+
+**Siguiente:** repetir la misión y, con los dos en HOVER_READY o ya en MISSION, pasar MPC Mode a **MPC**. Confirmar en el registro que `mpc_status` cambia de 4 a 0 y comparar los errores con esta misma tabla.
