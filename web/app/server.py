@@ -24,6 +24,7 @@ import asyncio
 import collections
 import contextlib
 import copy
+import hashlib
 import json
 import math
 import os
@@ -61,6 +62,9 @@ from .vision_service import PoseHistory, VisionService, load_detector, pose_para
 STATIC = os.path.join(WEB_DIR, "app", "static")
 DATA_DIR = os.path.join(WEB_DIR, "datos")
 FUENTES = ("mock", "simulink", "sim3d")
+# --variante (lanzador): pid = tierra _PID_2D; crackhead = tierra MPC con MPC Mode en PID Backup todo el vuelo
+# (estándar del 29-nov 16:45); mpc_a_bordo = tierra MPC y el switch pasado a MPC en HOVER_READY (29-nov 06:03)
+VARIANTES = ("pid", "crackhead", "mpc_a_bordo")
 COMMANDS_UI = ("START", "PAUSE", "RESUME", "ABORT", "LAND_ALL")
 MAX_VERTICES = 16  # = p.max_vertices de simulink_qdrone2/lib/qd2_params.m
 # pista.tubos (tubos REALES en el piso; solo estación: filtro de tomas y dibujo, Simulink no lo lee)
@@ -93,7 +97,7 @@ class Station:
     """Une puente, cámara, visión y configuración. Una instancia por proceso."""
 
     def __init__(self, config_path=DEFAULT_PATH, fuente=None, mock_speed=1.0, host_puente=None, registro_vuelos=None,
-                 caja_negra=None, repetir=None, velocidad_repeticion=1.0):
+                 caja_negra=None, repetir=None, velocidad_repeticion=1.0, variante=None):
         # --repetir (repeticion.py): la telemetría sale de una caja negra grabada, con la config de ESE vuelo, por el
         # mismo puente TCP; sin cámara, sin registro ni caja negra y en solo lectura (comandos -> 409)
         self.grabacion = None
@@ -104,6 +108,12 @@ class Station:
             fuente = self.grabacion.fuente if self.grabacion.fuente in FUENTES else "simulink"
             host_puente, registro_vuelos, caja_negra = None, "no", "no"
             self._velocidad_rep = velocidad_repeticion
+        # --variante (solo CLI, la pasa el lanzador): qué se voló con la misma tierra. La caja negra la guarda porque
+        # la telemetría no distingue el crackhead (tierra MPC + PID Backup todo el vuelo) del MPC a bordo.
+        if variante is not None and variante not in VARIANTES:
+            raise ValueError(f"variante desconocida '{variante}'. Opciones: {VARIANTES}")
+        self.variante = None if repetir else variante
+        self._cal_cache = None        # (ruta, mtime, bytes) -> huella del .cal de OptiTrack
         self.cfg = Config(config_path)  # no se escribe nada al arrancar (defaults en memoria)
         self.fuente = fuente or self.cfg.web("fuente")
         if self.fuente not in FUENTES:
@@ -1101,7 +1111,38 @@ class Station:
                 "version_control": cfg.get("version_control"), "version_modelo": (tel or {}).get("version_name"),
                 "puente": getattr(self.bridge, "uri", None), "camara_dron": camara_dron(cfg)["dron"],
                 "registro_vuelos": self.registro_modo()[1], "eventos_previos": list(self.events)[:15],
-                "estacion": {k: self.cfg.web(k) for k in ("z_min_deteccion", "cmd_timeout_s", "camara_latencia_s")}}
+                "estacion": {k: self.cfg.web(k) for k in ("z_min_deteccion", "cmd_timeout_s", "camara_latencia_s")},
+                "variante_control": self.variante, "optitrack_cal": self._huella_cal()}
+
+    def _huella_cal(self):
+        """md5, tamaño y fecha del .cal de OptiTrack que usa la config (None si no hay ``optitrack.archivo_cal``).
+
+        La calibración vive fuera del repo y cambia cuando otro equipo recalibra con el mismo nombre de sesión: así
+        la caja negra deja constancia de cuál se voló. Se calcula una vez por (ruta, fecha, tamaño)."""
+        ruta = str(self.cfg.get("optitrack", "archivo_cal", default="") or "").strip()
+        if not ruta:
+            return None
+        carpeta = str(self.cfg.get("optitrack", "carpeta", default="") or "").strip()
+        if carpeta and not os.path.isabs(ruta):
+            ruta = os.path.join(carpeta, ruta)
+        try:
+            st = os.stat(ruta)
+        except OSError:
+            return {"ruta": ruta, "error": "no existe en esta PC"}
+        clave = (ruta, st.st_mtime, st.st_size)
+        if self._cal_cache and self._cal_cache[0] == clave:
+            return dict(self._cal_cache[1])
+        h = hashlib.md5()
+        try:
+            with open(ruta, "rb") as fh:
+                for bloque in iter(lambda: fh.read(1 << 16), b""):
+                    h.update(bloque)
+        except OSError as exc:
+            return {"ruta": ruta, "error": str(exc)}
+        huella = {"ruta": ruta, "md5": h.hexdigest(), "bytes": st.st_size,
+                  "modificado": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(st.st_mtime))}
+        self._cal_cache = (clave, huella)
+        return dict(huella)
 
     def _muestra_caja(self):
         """Línea "muestra" de la caja negra (~1 Hz, hilo de la caja): cámara, visión, puente, avisos y objetivos."""
@@ -1831,6 +1872,9 @@ def build_parser():
                     help="repite una caja negra (.tel.jsonl.gz) por el mismo camino que la telemetría real, en solo "
                          "lectura (comandos -> 409); usa la config grabada en el archivo")
     ap.add_argument("--velocidad", type=float, default=1.0, help="velocidad de la repetición (con --repetir)")
+    ap.add_argument("--variante", choices=VARIANTES, default=None,
+                    help="qué se vuela con esta tierra (la pasa laboratorio\\iniciar_lab.ps1); solo queda en la cabecera "
+                         "de la caja negra: pid, crackhead (tierra MPC + PID Backup todo el vuelo) o mpc_a_bordo")
     ap.add_argument("--imprimir-puerto", action="store_true", help="solo imprime el puerto web y sale (lo usa el .bat)")
     return ap
 
@@ -1845,7 +1889,7 @@ def main(argv=None):
     try:
         station = Station(a.config, a.fuente, a.velocidad_mock, host_puente=a.host_puente,
                           registro_vuelos=a.registro_vuelos, caja_negra=a.caja_negra, repetir=a.repetir,
-                          velocidad_repeticion=a.velocidad)
+                          velocidad_repeticion=a.velocidad, variante=a.variante)
     except (ValueError, OSError) as exc:
         ap.error(str(exc))
     host = a.host or station.cfg.web("host") or "127.0.0.1"
@@ -1860,6 +1904,8 @@ def main(argv=None):
           + (f"  AVISO: {m['aviso']}" if m["aviso"] else ""))
     print(f"  Registro de vuelos: {station.registro_modo()[1]} -> {station.registro.estado()['carpeta']}")
     print(f"  Caja negra: {station.caja_modo()[1]} -> {station.caja.estado()['carpeta']}")
+    if station.variante:
+        print(f"  Variante de control (queda en la caja negra): {station.variante}")
     if station.grabacion is not None:
         g = station.grabacion
         print(f"  REPETICIÓN de {g.ruta}\n    {g.cabecera.get('fecha')}, fuente {g.fuente}, {len(g.tel)} paquetes, "

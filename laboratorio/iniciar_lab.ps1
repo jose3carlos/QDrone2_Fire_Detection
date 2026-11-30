@@ -1,5 +1,5 @@
 # Lanzador de la PC del laboratorio (Windows PowerShell 5.1). Lo abren INICIAR_EXPLORADOR.bat,
-# INICIAR_DUAL.bat (pregunta PID o MPC, -Elegir), DETENER_DRON.bat y DETENER_DUAL.bat. Hace, en orden y preguntando antes de lo que mueve hardware:
+# INICIAR_DUAL.bat (pregunta PID, crackhead o MPC a bordo, -Elegir), DETENER_DRON.bat y DETENER_DUAL.bat. Hace, en orden y preguntando antes de lo que mueve hardware:
 #   1) revisiones (Motive, otros modelos QUARC, QUARC Target Manager, puertos)
 #   2) modelo de tierra: abre MATLAB R2022a y corre laboratorio\iniciar_tierra_lab.m (build + Monitor & Tune)
 #   3) estacion web (web\iniciar_web.bat --fuente simulink) -> abre la UI en el navegador
@@ -11,7 +11,11 @@ param(
     [ValidateSet('solo', 'dual', 'mpc')][string]$Modo = 'solo',   # mpc = dual con la version MPC (Etapa 9)
     [switch]$Detener,     # solo detiene el stack del dron (quarc_run -q); con -Modo dual, de los drones 1 y 2
     [switch]$Revisar,     # solo revisa y muestra lo que haria; no lanza nada
-    [switch]$Elegir       # dual: pregunta al inicio si se vuela PID o MPC y ajusta version_control sin preguntar
+    [switch]$Elegir,      # dual: pregunta al inicio si se vuela PID, crackhead o MPC a bordo y ajusta version_control
+    # Solo con -Modo mpc (tierra MPC). crackhead = estandar del 29-nov 16:45: MPC Mode en PID Backup TODO el vuelo,
+    # con el doble clic del switch bloqueado. mpc_a_bordo = despegar en PID Backup y pasar a MPC a mano en
+    # HOVER_READY (29-nov 06:03, experimental). Sin -Variante, -Modo mpc vuela crackhead.
+    [ValidateSet('crackhead', 'mpc_a_bordo')][string]$Variante = 'crackhead'
 )
 $ErrorActionPreference = 'Stop'
 $lab = $PSScriptRoot
@@ -25,20 +29,26 @@ if ($Elegir -and -not $Detener -and $Modo -ne 'solo') {
     $ultima = if ($cfgD.version_control) { ([string]$cfgD.version_control).ToUpper() } else { 'PID' }
     $def = if ($ultima -eq 'MPC') { '2' } else { '1' }
     Write-Host ''
-    Write-Host '=== Vuelo DUAL: que version de control vas a volar? ===' -ForegroundColor Cyan
-    Write-Host '  1) PID  - tierra QD2_MissionCtrl_Dual_PID_2D y el binario PID del Equipo2 en los dos drones'
-    Write-Host '  2) MPC  - tierra QD2_MissionCtrl_Dual_MPC y binarios_dron\QD2_DroneStack_MPC (despegar en PID Backup)'
+    Write-Host '=== Vuelo DUAL: que vas a volar? (estandares del 29-nov: 1 y 2) ===' -ForegroundColor Cyan
+    Write-Host '  1) PID        - tierra QD2_MissionCtrl_Dual_PID_2D y el binario PID del Equipo2 (estandar 29-nov 16:25)'
+    Write-Host '  2) CRACKHEAD  - tierra QD2_MissionCtrl_Dual_MPC y QD2_DroneStack_MPC con MPC Mode en PID Backup'
+    Write-Host '                  TODO el vuelo: el PID del Equipo2 con la logica de mision MPC (estandar 29-nov 16:45)'
+    Write-Host '  3) MPC a bordo - lo mismo que 2, pero pasando MPC Mode a MPC a mano en HOVER_READY (06:03, experimental)'
     if ($Revisar) { $r = $def; Write-Host ('[revisar] se elegiria ' + $def + ' (la ultima usada: ' + $ultima + ')') -ForegroundColor DarkGray }
-    else { $r = Read-Host ('Escribe 1 o 2 y Enter (solo Enter = ' + $def + ', la ultima usada: ' + $ultima + ')') }
+    else { $r = Read-Host ('Escribe 1, 2 o 3 y Enter (solo Enter = ' + $def + ', la ultima usada: ' + $ultima + ')') }
     if ([string]::IsNullOrWhiteSpace($r)) { $r = $def }
     switch ($r.Trim()) {
         '1' { $Modo = 'dual' }
-        '2' { $Modo = 'mpc' }
+        '2' { $Modo = 'mpc'; $Variante = 'crackhead' }
+        '3' { $Modo = 'mpc'; $Variante = 'mpc_a_bordo' }
         default { Write-Host ('Opcion no valida: ' + $r) -ForegroundColor Red; Read-Host 'Enter para salir'; exit 1 }
     }
-    Write-Host ('Version elegida: ' + $(if ($Modo -eq 'mpc') { 'MPC' } else { 'PID' })) -ForegroundColor Green
+    Write-Host ('Elegido: ' + $(if ($Modo -ne 'mpc') { 'PID' } elseif ($Variante -eq 'crackhead') { 'CRACKHEAD (version MPC en PID Backup todo el vuelo)' } else { 'MPC a bordo' })) -ForegroundColor Green
     $autoVersion = $true
 }
+# Lo que se vuela, para la tierra (iniciar_tierra_lab) y la caja negra de la estacion (--variante).
+$varVuelo = if ($Modo -eq 'mpc') { $Variante } elseif ($Modo -eq 'dual') { 'pid' } else { '' }
+$argTierra = if ($Modo -eq 'mpc' -and $Variante -eq 'crackhead') { 'crackhead' } else { $Modo }
 $esDual = ($Modo -eq 'dual' -or $Modo -eq 'mpc')   # mpc tambien es dual: 2 drones y config\estacion_dual.json
 $cfgPath = if ($esDual) { Join-Path $raiz 'config\estacion_dual.json' } else { Join-Path $raiz 'config\estacion.json' }
 $cfg = Get-Content $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -95,7 +105,7 @@ if ($Detener) {
 }
 
 # ------------------------------------------------------------------ 1) revisiones
-Escribir-Titulo ("Lanzador QDrone 2 - modo " + $Modo + " (" + (Split-Path $cfgPath -Leaf) + ")")
+Escribir-Titulo ("Lanzador QDrone 2 - modo " + $Modo + $(if ($Modo -eq 'mpc') { ' / ' + $Variante } else { '' }) + " (" + (Split-Path $cfgPath -Leaf) + ")")
 if ($verCfg -ne $verModo) {
     Write-Host ('version_control = ' + $verCfg + ' en ' + (Split-Path $cfgPath -Leaf) + ', pero el modo ' + $Modo + ' vuela ' + $verModo + '.') -ForegroundColor Yellow
     if ($Modo -eq 'solo') {
@@ -116,6 +126,30 @@ if ($verCfg -ne $verModo) {
 if ($Modo -eq 'mpc' -and -not (Test-Path (Join-Path $binDir $binDron))) {
     Write-Host ('Falta ' + $binDron + ' en simulink_qdrone2\binarios_dron: compilalo antes (GUIA_BUILD_QUARC_LAB 2.5, sin descargarlo al dron).') -ForegroundColor Red
     if (-not $Revisar) { Read-Host 'Enter para salir'; exit 1 }
+}
+# Estandar del 29-nov (docs\ESTANDAR_29NOV.md): binarios y calibracion con los que volaron los vuelos de las 16:25 y
+# 16:45. Un md5 distinto no bloquea (puede ser un build nuevo a proposito), pero deja de ser el estandar.
+$md5Estandar = @{ 'QD2_DroneStack_PID_2021a.rt-linux_qdrone2' = '00d4d46e7a2e07158690fe98a9b756af';
+                  'QD2_DroneStack_MPC.rt-linux_qdrone2'       = '3ca89ed2df17b909485f2dfa5833c111' }
+if ($esDual) {
+    $rb = Join-Path $binDir $binDron
+    if (Test-Path $rb) {
+        $md5b = (Get-FileHash $rb -Algorithm MD5).Hash.ToLower()
+        if ($md5b -eq $md5Estandar[$binDron]) { Write-Host ('Binario del dron: ' + $binDron + ' = el del estandar 29-nov (md5 ' + $md5b.Substring(0, 8) + '...)') -ForegroundColor Green }
+        else {
+            Write-Host ('OJO: ' + $binDron + ' tiene md5 ' + $md5b + ', no el del estandar 29-nov (' + $md5Estandar[$binDron] + ').') -ForegroundColor Yellow
+            if ($Modo -eq 'mpc') { Write-Host '  La tierra QD2_MissionCtrl_Dual_MPC debe ser de la misma construccion (alerta 10 si no).' -ForegroundColor Yellow }
+            if (-not $Revisar -and -not (Preguntar 'Seguir con este binario (ya no es el estandar)?')) { Read-Host 'Enter para salir'; exit 1 }
+        }
+    }
+    $rcal = [string]$cfg.optitrack.archivo_cal
+    if ($rcal -and -not [IO.Path]::IsPathRooted($rcal) -and $cfg.optitrack.carpeta) { $rcal = Join-Path ([string]$cfg.optitrack.carpeta) $rcal }
+    if (-not $rcal) { Write-Host 'Calibracion OptiTrack: la del proyecto de Motive (optitrack.archivo_cal vacio).' -ForegroundColor Yellow }
+    elseif (Test-Path -LiteralPath $rcal) {
+        $ical = Get-Item -LiteralPath $rcal
+        Write-Host ('Calibracion OptiTrack: ' + $ical.Name + ' (md5 ' + (Get-FileHash -LiteralPath $rcal -Algorithm MD5).Hash.ToLower() + ', ' + $ical.LastWriteTime.ToString('yyyy-MM-dd HH:mm') + ')') -ForegroundColor Green
+        Write-Host '  Si alguien recalibro despues del 29-nov 13:43, el md5 o la fecha cambian: ver docs\ESTANDAR_29NOV.md (Rastreo).' -ForegroundColor DarkGray
+    } else { Write-Host ('Calibracion OptiTrack: NO existe ' + $rcal + ' (el preflight lo marca como falla).') -ForegroundColor Red }
 }
 $tm = Get-CimInstance Win32_Service -Filter "Name='QUARC Target Manager'" -ErrorAction SilentlyContinue
 if (-not $tm -or $tm.State -ne 'Running' -or -not (Escuchando @(17000))) {
@@ -220,18 +254,18 @@ if ($ya.Count -eq $puertosTierra.Count) {
     $mlAbierto = @(Get-Process MATLAB -ErrorAction SilentlyContinue)
     if ($mlAbierto.Count) {
         Write-Host 'Ya hay un MATLAB abierto. Opcion A: en SU consola escribe:' -ForegroundColor Yellow
-        Write-Host ("  cd('" + $lab + "'); iniciar_tierra_lab('" + $Modo + "')")
+        Write-Host ("  cd('" + $lab + "'); iniciar_tierra_lab('" + $argTierra + "')")
         Write-Host 'Opcion B: abrir otro MATLAB desde aqui.'
     }
     if (-not $mlAbierto.Count -or (Preguntar 'Abrir un MATLAB nuevo y arrancar tierra desde aqui?')) {
         if ($Revisar) {
-            Write-Host ('[revisar] abriria: "' + $matlab + '" -r "cd(''' + $lab + '''); iniciar_tierra_lab(''' + $Modo + ''')"') -ForegroundColor DarkGray
+            Write-Host ('[revisar] abriria: "' + $matlab + '" -r "cd(''' + $lab + '''); iniciar_tierra_lab(''' + $argTierra + ''')"') -ForegroundColor DarkGray
         } else {
             Write-Host 'Abriendo MATLAB R2022a. Si sale "QUARC Tip of the Day", cierrala para que siga.'
             # La sentencia va ENTRE COMILLAS DOBLES: Start-Process (PS 5.1) une la lista con espacios sin
             # comillas y MATLAB recibiria "cd('...');" e "iniciar_tierra_lab(...)" como dos argumentos
             # (-r solo toma el primero: hace el cd y se queda en el prompt).
-            Start-Process -FilePath $matlab -ArgumentList @('-r', ('"cd(''' + $lab + '''); iniciar_tierra_lab(''' + $Modo + ''')"'))
+            Start-Process -FilePath $matlab -ArgumentList @('-r', ('"cd(''' + $lab + '''); iniciar_tierra_lab(''' + $argTierra + ''')"'))
         }
     }
     if (-not $Revisar) {
@@ -240,7 +274,7 @@ if ($ya.Count -eq $puertosTierra.Count) {
         while ((Escuchando $puertosTierra).Count -lt $puertosTierra.Count) {
             if ((Get-Date) -gt $limite) {
                 Write-Host 'No arranco el modelo de tierra. Revisa la consola de MATLAB; si esta en el prompt, escribe en ella:' -ForegroundColor Red
-                Write-Host ("  cd('" + $lab + "'); iniciar_tierra_lab('" + $Modo + "')")
+                Write-Host ("  cd('" + $lab + "'); iniciar_tierra_lab('" + $argTierra + "')")
                 Read-Host 'Enter para salir'; exit 1
             }
             Start-Sleep -Seconds 5
@@ -266,6 +300,7 @@ if ((Escuchando @($puertoWeb)).Count) {
 } else {
     $argsWeb = '--fuente simulink'
     if ($esDual) { $argsWeb += ' --config "' + $cfgPath + '"' }
+    if ($varVuelo) { $argsWeb += ' --variante ' + $varVuelo }   # queda en la cabecera de la caja negra
     $bat = Join-Path $raiz 'web\iniciar_web.bat'
     if ($Revisar) { Write-Host ('[revisar] abriria otra ventana: "' + $bat + '" ' + $argsWeb) -ForegroundColor DarkGray }
     else {
@@ -319,8 +354,14 @@ Write-Host '- Takeoff/Land ABAJO = aterrizaje ordenado (funciona aunque caiga la
 Write-Host '- UI: ABORT (regresa a home) o LAND ALL. Sin estacion o red -> PAUSED (hover) en 1 s.'
 Write-Host '- E-Stop corta motores: el dron CAE. Nunca bajar Arm para aterrizar ni Stop de tierra en el aire.'
 Write-Host '- auto_land = false: al terminar, el dron espera en hover hasta LAND ALL.'
-if ($Modo -eq 'mpc') {
-    Write-Host '- MPC: iniciar_tierra_lab deja el switch MPC Mode en PID Backup al arrancar (su InitFcn lo pondria en MPC). Despega asi y pasalo a MPC a mano con los dos drones en HOVER_READY. Revisa en Simulink que diga PID Backup antes de START.'
+if ($Modo -eq 'mpc' -and $Variante -eq 'crackhead') {
+    Write-Host '- CRACKHEAD (estandar 29-nov 16:45): MPC Mode queda en PID Backup TODO el vuelo. iniciar_tierra_lab lo fija antes del build, le quita el InitFcn (en memoria) y bloquea su doble clic. NO lo cambies.' -ForegroundColor Green
+    Write-Host '- Se apila con dz = 0.80 m exactos y sin compensar el downwash (el respondedor bajo 0.12 m el 29-nov): homes a >= 1.4 m, como en el estandar.'
+    Write-Host '- Revisa en Simulink que MPC Mode diga PID Backup antes de START. Si la tierra se reinicio sin este lanzador, vuelve a correrlo.'
+    Write-Host '- En la tarjeta de cada dron: FSM a bordo 1 IDLE, sin alerta 10 y bateria visible (no despegar con menos de ~15.5 V).'
+} elseif ($Modo -eq 'mpc') {
+    Write-Host '- MPC a bordo (experimental): iniciar_tierra_lab deja MPC Mode en PID Backup al arrancar y le quita el InitFcn (en memoria). Despega asi y pasalo a MPC a mano con los dos drones en HOVER_READY. Revisa en Simulink que diga PID Backup antes de START.' -ForegroundColor Yellow
+    Write-Host '- Con MPC a bordo el explorador va mas lento y se apilan mas tiempo (29-nov 06:03: 12.7 s apilados, dz 0.70 m). No es el estandar.' -ForegroundColor Yellow
     Write-Host '- En la tarjeta de cada dron: FSM a bordo 1 IDLE, sin alerta 10 y bateria visible (no despegar con menos de ~15.5 V).'
 }
 if ($esDual) {

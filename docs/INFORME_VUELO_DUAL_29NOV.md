@@ -231,19 +231,88 @@ durante MISSION, RETURN_HOME y el aterrizaje (~105 s cada uno). **DONE sin alert
 | Visitas (s desde MISSION) | 62, 68, 78, 94, 102, 112 | 16, 27, 36, 60, 71, 78 | **20, 26, 34, 64, 84, 92** |
 | Error xy media / p95, dron 1 | 0.13 / 0.32 m | 0.16 / 0.37 m | 0.18 / 0.41 m |
 | Error xy media / p95, dron 2 | 0.17 / 0.44 m | 0.21 / 0.49 m | 0.23 / 0.55 m |
-| **Error z media / p95 / máx., dron 1 (1.55 m)** | 0.013 / 0.054 / 0.155 m | 0.014 / 0.083 / 0.166 m | **0.005 / 0.012 / 0.041 m** |
+| **Error z media / p95 / máx., dron 1 (1.50 m en PID, 1.55 m en la versión MPC)** | 0.013 / 0.054 / 0.155 m | 0.014 / 0.083 / 0.166 m | **0.005 / 0.012 / 0.041 m** |
 | Error z media / p95 / máx., dron 2 (0.75 m) | 0.008 / 0.018 / 0.072 m | 0.013 / 0.049 / 0.129 m | 0.011 / 0.039 / 0.185 m |
 | Cortes de rastreo en el aire (dron 1 / dron 2) | 1 / 15 | 5 / 0 | 3 / 0 |
 | Separación horizontal mínima | 1.08 m | 0.12 m | 0.005 m (apilados) |
 | Visitados | 6/6 | 6/6 | 6/6 |
 
-- **Altura:** el MPC sigue la altura del explorador 4–5 veces mejor que el PID (p95 1.2 cm contra 5.4 cm), por
-  su observador de perturbación.
-- **Seguimiento horizontal:** algo peor que el PID, por los pesos xy suaves que hicieron falta para no oscilar
-  con el retardo real de actitud.
-- **Tiempo:** de START a DONE dura un 27 % menos que la misión PID.
-- **Apilado:** se apilaron 12.7 s y la Δz bajó a 0.70 m (mínimo de diseño 0.8 m) porque el respondedor se hundió
-  hasta 0.185 m por el downwash, que resultó ~2.7 veces más fuerte que el supuesto del modelo (ver abajo).
+- **Altura:** el MPC sigue la altura del explorador 4–5 veces mejor que el PID (p95 1.2 cm contra 5.4 cm), y
+  ~7 veces mejor que el PID Backup con la misma lógica de tierra (8.3 cm), por su observador de perturbación.
+  Casi toda esa diferencia es el sobrepaso del despegue: con PID y PID Backup el explorador entra a MISSION
+  0.15–0.18 m por encima de su consigna (HOVER_READY dura 2 s) y tarda 6–7 s en bajar, y el MPC entró con 4 cm.
+  Sin los primeros 8 s de MISSION, el p95 es 1.4 cm con PID Backup (`vuelo_052649`) y 1.15 cm con el MPC (~1.2
+  veces).
+- **Seguimiento horizontal:** algo peor que el PID (~5 cm más de error medio), pero la mayor parte ya aparecía en
+  PID Backup con la misma lógica de tierra (+3–4 cm, §7.5). Al MPC a bordo solo le toca +1.4 / +1.5 cm de media
+  y +4–6 cm de p95 (ver abajo), por los pesos xy suaves que hicieron falta para no oscilar con el retardo real de
+  actitud.
+- **Tiempo:** de START a DONE dura un 27 % menos que la misión PID, pero **esa ganancia es de la lógica de tierra
+  de la versión MPC** (apilarse), no del controlador a bordo: con la misma lógica, el MPC a bordo tardó un 7 % más
+  que el PID Backup (ver abajo).
+- **Apilado:** se apilaron 12.7 s y el respondedor quedó hasta 0.185 m bajo su consigna por el downwash, que
+  resultó ~2.7 veces más fuerte que el supuesto del modelo (ver abajo). La Δz bajó a 0.70 m (mínimo de diseño
+  0.8 m), pero no por el hundimiento, sino por el rebote que vino después (ver abajo).
+
+**Efecto del controlador a bordo.** Para separarlo de la lógica de misión, la comparación justa es contra
+`vuelo_052649`: la misma tierra `QD2_MissionCtrl_Dual_MPC`, el mismo binario, las mismas piezas y la misma ruta de
+36 waypoints. Lo único que cambia es quién manda a bordo (PID Backup contra MPC).
+
+| | PID Backup (`vuelo_052649`) | MPC a bordo (`vuelo_060324`) | Diferencia |
+|---|---|---|---|
+| START → DONE | 112.1 s | 119.7 s | +7.6 s (+7 %) |
+| MISSION | 78.4 s | 92.0 s | +13.6 s (+17 %) |
+| RETURN_HOME | 15.4 s | 9.7 s | −5.6 s |
+| Explorador en el waypoint 36 (s desde MISSION) | 69.2 s | 77.7 s | +8.5 s (+12 %) |
+| Primera detección de las piezas 4, 5 y 6 (s desde MISSION) | 45.3, 54.0, 60.5 | 50.7, 60.8, 68.7 | +5.4 a +8.2 s |
+| Visitas 5 y 6 (s desde MISSION) | 70.7, 78.4 | 84.1, 92.0 | +13.5 s |
+| Error z dron 1: media / p95 / máx. | 0.014 / 0.083 / 0.166 m | **0.005 / 0.012 / 0.041 m** | p95 ~7 veces menor |
+| Error z dron 1: p95 sin los primeros 8 s de MISSION | 0.014 m | 0.012 m | ~1.2 veces menor |
+| Error xy dron 1: media / p95 | 0.162 / 0.366 m | 0.176 / 0.407 m | +1.4 / +4.1 cm |
+| Error xy dron 2: media / p95 | 0.210 / 0.490 m | 0.225 / 0.548 m | +1.5 / +5.8 cm |
+| Tiempo apilados (horizontal < 0.5 m) | 2.4 s | 12.7 s | +10.3 s |
+
+- **El MPC a bordo hace la misión más lenta, no más rápida.** El explorador recorrió la ruta un 12 % más despacio
+  (pesos xy suaves) y vio las piezas del lado y+ 5–8 s más tarde. El respondedor llegó a las dos últimas ~13.5 s
+  después. Solo el regreso fue más corto (−5.6 s).
+- **La mejora real del controlador es la altura del explorador**, la que importa para la cámara: p95 de 8.3 cm a
+  1.2 cm y máximo de 16.6 cm a 4.1 cm. Sobre todo porque **no trae el sobrepaso del despegue** al entrar a
+  MISSION, cuando salen las primeras detecciones. Ya en régimen, la diferencia es chica: 1.4 contra 1.15 cm.
+- **El precio es el apilado.** Con el explorador más lento, al final de la ruta (waypoints 31–35) coincidió 9.0 s
+  con el respondedor, contra 2.4 s en todo el vuelo de las 05:26.
+- **Límites:** es un solo vuelo por condición. Las baterías estaban a 16.40 / 16.40 V en reposo contra 16.30 /
+  16.17 V, y los homes eran distintos. Diferencias de 1–2 cm en el error xy medio pueden ser variación entre vuelos;
+  las de tiempo y de altura son mayores que eso.
+
+**Δz por debajo de `dz_min`.** En la versión MPC, `qd2_mission_step` sube la consigna del explorador de 1.5 m (config)
+a z_R + `dz_min` = 0.75 + 0.8 = 1.55 m. Las consignas quedan con Δz = 0.80 m, justo en `dz_min`, porque la regla
+se aplica a las consignas y no a las alturas medidas. No queda margen: cualquier error de altura de cualquiera de
+los dos cruza el mínimo. Hubo dos tramos con horizontal < 0.5 m:
+
+| Pasada (s desde MISSION) | Duración | Horizontal mín. | Δz mín. | Respondedor bajo su consigna (máx.) |
+|---|---|---|---|---|
+| 10.1–13.8 | 3.7 s | 0.05 m | 0.75 m | 0.056 m |
+| 68.7–77.6 | 9.0 s | 0.00 m | **0.70 m** | **0.185 m** |
+
+- En el segundo tramo el respondedor bajó a 0.565 m (consigna 0.75 m) a los 72.5 s, con Δz ≈ 0.98 m.
+- Cuando el MPC lo recuperó, se pasó hacia arriba hasta 0.84 m. A los 74.2 s, todavía bajo el explorador (0.18 m
+  en horizontal), la Δz quedó en 0.70 m.
+- **El hundimiento aumenta la Δz; lo que la bajó fue el rebote.** En el primer tramo pasó igual: la Δz mínima,
+  0.75 m, llegó con el respondedor 5 cm por encima de su consigna.
+- **Relación con la medida del downwash (abajo y en HALLAZGOS).** Lo que allí son las pasadas 2 y 3 (t del modelo
+  125.5–128.8 y 129.9–134.5 s, es decir 68.7–72.0 y 73.1–77.7 s desde MISSION) es este mismo segundo tramo: el
+  explorador nunca se alejó (horizontal ≤ 0.13 m en el hueco).
+  - El hueco de 72.0–73.0 s es el rato en que el respondedor estuvo debajo de 0.6 m, y `medir_downwash.py`
+    descarta esas muestras (`z2 > 0.6`).
+  - Por eso la tabla del downwash da hundimientos de 0.150 / 0.149 m y no el máximo real de 0.185 m. El ajuste de
+    F0 = 15.7 N no incluye el segundo más fuerte, así que puede quedarse corto.
+- Los dos valores incumplen el criterio de la Etapa 9c de `CHECKLIST_LABORATORIO.md`: Δz ≥ 0.8 m, y que el de
+  abajo no baje más de 0.10 m. Esa etapa dice no repetir apilados si falla. Como la tierra de la versión MPC se
+  apila sola durante la misión, **cada misión MPC es de hecho un vuelo apilado**. Antes de repetirla conviene,
+  como mínimo:
+  - que la Δz de las consignas quede por encima de 0.8 m, con margen para el error de altura de los dos. Subir
+    `dz_min` sube la consigna del explorador hasta `z_max`, y cambia la escala de la cámara;
+  - subir `p.dw.F0` al valor medido (abajo), lo que exige recompilar el binario del dron.
 
 **Downwash medido.** Con el empuje que mandó el MPC del respondedor (registro de la respuesta de los drones)
 se midió la fuerza que tuvo que compensar en las tres pasadas del explorador por encima: **≈ 8.5 N con el
@@ -268,7 +337,9 @@ Por la tarde se volaron cuatro misiones duales más, ya con la calibración de O
 
 ![Estación durante la misión PID](informe_vuelo_dual_29nov/videos/vuelo_162546_cuadro.jpg)
 
-**Las dos terminaron en DONE sin alertas, con 6 detecciones y 6 visitas.**
+**Las dos terminaron en DONE sin alertas, con 6 detecciones y 6 visitas.** El profesor las tomó como el
+**estándar del proyecto**. A la de las 16:45 el equipo le llama **modo crackhead**: la lógica de misión de la
+versión MPC con el PID del Equipo2 a bordo. Cómo repetirlas, y qué tiene que coincidir: `docs/ESTANDAR_29NOV.md`.
 
 **Importante: en la misión de las 16:45 no mandó el MPC a bordo.** El registro de la respuesta de los drones
 (`log_29-Nov-2026_16-43-40_RespuestaMPC.mat`) da `mpc_status` = 4 (PID elegido, switch `MPC Mode` en PID Backup)
@@ -290,7 +361,7 @@ en los dos drones desde FSM 4 hasta el aterrizaje, y nunca 0. Así:
 | Recorrido horizontal, dron 1 / dron 2 | 12.8 / 17.3 m | 11.5 / 14.7 m | |
 | Error xy media / p95, dron 1 | 0.14 / 0.33 m | 0.17 / 0.38 m | |
 | Error xy media / p95, dron 2 | 0.20 / 0.47 m | 0.24 / 0.51 m | |
-| Error z media / p95 / máx., dron 1 (1.55 m) | 0.014 / 0.050 / 0.166 m | 0.017 / 0.092 / 0.173 m | |
+| Error z media / p95 / máx., dron 1 (1.50 m en PID, 1.55 m en la versión MPC) | 0.014 / 0.050 / 0.166 m | 0.017 / 0.092 / 0.173 m | |
 | Error z media / p95 / máx., dron 2 (0.75 m) | 0.009 / 0.029 / 0.092 m | 0.014 / 0.059 / 0.122 m | |
 | Cortes de rastreo en el aire | 1 / 0 | 0 / 0 | |
 | Separación horizontal mínima | 1.21 m | 0.12 m (apilados, Δz ≥ 0.81 m) | |
@@ -302,9 +373,16 @@ en los dos drones desde FSM 4 hasta el aterrizaje, y nunca 0. Así:
   primera pieza casi de inmediato (15 s contra 61 s), así que la misión dura un 24 % menos. En la mañana la
   diferencia fue del 32 % porque el regreso a home del PID tardó más (35 s contra 13 s esta vez).
 - **Altura del explorador:** con el PID de respaldo, el p95 del error en z subió de 5.0 a 9.2 cm, igual que en
-  §7.5 (8.3 cm). Solo el MPC a bordo lo bajó a 1.2 cm (§7.6).
+  §7.5 (8.3 cm). No es peor seguimiento.
+  - Es el sobrepaso del despegue, que pesa más en una misión más corta: el explorador entra a MISSION 0.15–0.18 m
+    alto y tarda 6–7 s en bajar.
+  - Sin los primeros 8 s de MISSION, el p95 es 2.2 cm (PID) y 2.5 cm (versión MPC).
+  - En el PID el explorador vuela a 1.50 m; en la versión MPC la tierra lo sube a 0.75 + `dz_min` = 1.55 m.
 - **Apilado:** 2.3 s con el explorador pasando sobre el respondedor rumbo al waypoint 1 (horizontal mínima
-  0.12 m). La Δz se mantuvo en 0.81 m o más; el respondedor bajó hasta 0.63 m, 0.12 m bajo su consigna.
+  0.12 m). La Δz se mantuvo en 0.81 m o más; el respondedor bajó hasta 0.63 m, 0.12 m bajo su consigna. Eso
+  **rebasa los 0.10 m de la Etapa 9c**, igual que en `vuelo_052649` (0.129 m): con el PID a bordo no hay
+  compensación del downwash, y las consignas están en Δz = 0.80 m exactos. Además hubo 1.9 s con h < 0.9 m y
+  Δz < 0.8 m a la vez (mínimo h 0.64 m, Δz 0.784 m), sin hundimiento a esa distancia.
 - **Batería** (versión MPC, que la reporta): de 16.4 V en reposo a 14.6 V (dron 1) y 14.9 V (dron 2) al aterrizar.
 
 Las otras dos misiones de la tarde, sin video, fueron PID:
@@ -349,6 +427,7 @@ Métricas y figuras en `docs/informe_vuelo_dual_29nov/pid_1625/` y `mpc_1645/`. 
 | Métricas y figuras | `docs/informe_vuelo_dual_29nov/` (versión MPC: `mpc_0526/`) |
 | Misión con MPC a bordo (§7.6) | `web/datos/vuelos/2026-11-29/vuelo_060324_simulink.*` y `mision_mpc_0603/` (respuesta de los drones) |
 | Misión versión MPC (§7.5) | `web/datos/vuelos/2026-11-29/vuelo_052649_simulink.tel.jsonl.gz`, `.jsonl` y `mision_mpc_0526/` (respuesta de los drones) |
+| **Estándar (29-nov 16:25 PID y 16:45 crackhead)** | `docs/ESTANDAR_29NOV.md`; tag `estandar-29nov` (commit `982ee7c`, el código y la config que volaron); `INICIAR_DUAL.bat` opciones 1 y 2 |
 | Misiones de la tarde con video (§7.7) | `web/datos/vuelos/2026-11-29/vuelo_162546_simulink.*`, `vuelo_164516_simulink.*` y `mision_mpc_1645/` (respuesta de los drones); videos en `docs/informe_vuelo_dual_29nov/videos/` (Git LFS) |
 
 Regenerar métricas y figuras (desde la raíz del repo, con el venv de la estación):

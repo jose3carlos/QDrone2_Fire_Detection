@@ -629,3 +629,30 @@ def test_herramienta_csv(tmp_path):
         ev = list(csv.DictReader(fh))
     assert [e["cmd"] for e in ev if e["tipo"] == "cmd"] == ["START", "PAUSE"]
     assert any(e["tipo"] == "ack" and e["estado"] == "recibido" for e in ev)
+
+def test_cabecera_guarda_variante_y_huella_del_cal(cfg_path, tmp_path):
+    """Estándar del 29-nov: la caja negra dice qué variante se voló (crackhead o MPC a bordo comparten tierra y
+    telemetría) y el md5 del .cal de OptiTrack, que vive fuera del repo y cambia si otro equipo recalibra."""
+    import hashlib
+    st = Station(cfg_path, "mock", variante="crackhead")
+    cab = st._cabecera_caja()
+    assert cab["variante_control"] == "crackhead"
+    st.cfg.data.setdefault("optitrack", {})["archivo_cal"] = ""
+    assert st._cabecera_caja()["optitrack_cal"] is None
+    cal = tmp_path / "Calibration Exceptional (MeanErr 0.505 mm) 2026-11-29 1.cal"
+    cal.write_bytes(b"cal-del-team3" * 1000)
+    st.cfg.data["optitrack"]["archivo_cal"] = str(cal)
+    h = st._cabecera_caja()["optitrack_cal"]
+    assert h["md5"] == hashlib.md5(cal.read_bytes()).hexdigest() and h["bytes"] == 13000
+    assert h["ruta"] == str(cal) and h["modificado"]
+    cal.write_bytes(b"recalibrado")                      # otro equipo recalibra con el mismo nombre
+    os.utime(cal, (time.time() + 5, time.time() + 5))
+    assert st._cabecera_caja()["optitrack_cal"]["md5"] == hashlib.md5(b"recalibrado").hexdigest()
+    st.cfg.data["optitrack"]["archivo_cal"] = str(tmp_path / "no_existe.cal")
+    assert st._cabecera_caja()["optitrack_cal"]["error"]
+    assert Station(cfg_path, "mock")._cabecera_caja()["variante_control"] is None
+    with pytest.raises(ValueError):
+        Station(cfg_path, "mock", variante="turbo")
+    assert build_parser().parse_args(["--variante", "mpc_a_bordo"]).variante == "mpc_a_bordo"
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["--variante", "MPC"])

@@ -300,6 +300,9 @@ Cada vaciado (cada 2 s) es un miembro gzip completo: **un corte de luz deja el a
 vaciado** (`gzip -dc` avisa del final cortado; `caja_negra.py` y `--repetir` lo leen sin quejarse). Por defecto
 graba solo con `--fuente simulink`; `web.caja_negra` (`"auto"`, `true`, `false`) o `--caja-negra auto|si|no` lo
 cambian (pytest nunca escribe en `web/datos`). Solo graba: no manda comandos ni cambia nada.
+La cabecera guarda también `variante_control` (`--variante pid|crackhead|mpc_a_bordo`, que pasa el lanzador:
+crackhead y MPC a bordo comparten tierra y telemetría) y `optitrack_cal` (ruta, md5, tamaño y fecha del `.cal` de
+OptiTrack, que vive fuera del repo). Ver `docs/ESTANDAR_29NOV.md`.
 
 Tamaño (10 min de vuelo dual a 50 Hz): **0.95–3.7 MB** con el mock tal cual (sin ruido; ~5 MB por 10 min solo en MISSION) y **6.3 MB** con el mock más
 ruido tipo OptiTrack en pose, velocidad y batería (todos los dígitos de los doubles ocupados, como un vuelo real);
@@ -379,7 +382,7 @@ Simulink busca los objetivos por id y no vuelve a mover uno ya visitado. Por eso
 cd web
 %USERPROFILE%\.venvs\qd2_web\Scripts\python -m pytest -q tests
 ```
-Son 391 pruebas (algunas se saltan si no están `vision/datos/sintetico_smoke` ni el respaldo `mejor_640x640_*.onnx`, que no van a git); `tests/test_frontera_e2e.py` cubre lo que se corrigió en la prueba punta a punta (fallas por dron con la alerta 9 y aviso de versión del modelo distinta de la config); `tests/test_revision.py` cubre los defectos de la revisión y `tests/test_alertas_objetivos_sim.py` la alerta y(55), los objetivos y(56:60), la etiqueta de fsm según la versión, los ids 1..32, el ack con +0.5 del operador, la retención de objetivos al reconectar, las ráfagas de telemetría, el 9 como fin de vuelo, y(55) no finito, el alias de Simulink y la cancelación del despegue en el mock. Cubren:
+Son 392 pruebas (algunas se saltan si no están `vision/datos/sintetico_smoke` ni el respaldo `mejor_640x640_*.onnx`, que no van a git); `tests/test_frontera_e2e.py` cubre lo que se corrigió en la prueba punta a punta (fallas por dron con la alerta 9 y aviso de versión del modelo distinta de la config); `tests/test_revision.py` cubre los defectos de la revisión y `tests/test_alertas_objetivos_sim.py` la alerta y(55), los objetivos y(56:60), la etiqueta de fsm según la versión, los ids 1..32, el ack con +0.5 del operador, la retención de objetivos al reconectar, las ráfagas de telemetría, el 9 como fin de vuelo, y(55) no finito, el alias de Simulink y la cancelación del despegue en el mock. Cubren:
 - protocolo (índices base 1);
 - comandos:
   - rechazo sin telemetría;

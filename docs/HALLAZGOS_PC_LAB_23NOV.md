@@ -317,7 +317,7 @@ Binario `3ca89ed2…` en los dos drones, modo misión, baterías al 100 % (16.40
 | Visitas (s desde MISSION) | 62, 68, 78, 94, 102, 112 | 16, 27, 36, 60, 71, 78 | **20, 26, 34, 64, 84, 92** |
 | Error xy media / p95, dron 1 | 0.13 / 0.32 m | 0.16 / 0.37 m | 0.18 / 0.41 m |
 | Error xy media / p95, dron 2 | 0.17 / 0.44 m | 0.21 / 0.49 m | 0.23 / 0.55 m |
-| **Error z media / p95 / máx., dron 1 (1.55 m)** | 0.013 / 0.054 / 0.155 m | 0.014 / 0.083 / 0.166 m | **0.005 / 0.012 / 0.041 m** |
+| **Error z media / p95 / máx., dron 1 (1.50 m en PID, 1.55 m en la versión MPC)** | 0.013 / 0.054 / 0.155 m | 0.014 / 0.083 / 0.166 m | **0.005 / 0.012 / 0.041 m** |
 | Error z media / p95 / máx., dron 2 (0.75 m) | 0.008 / 0.018 / 0.072 m | 0.013 / 0.049 / 0.129 m | 0.011 / 0.039 / 0.185 m |
 | Cortes de rastreo en el aire (dron 1 / dron 2) | 1 / 15 | 5 / 0 | 3 / 0 |
 | Separación horizontal mínima | 1.08 m | 0.12 m | 0.005 m (apilados) |
@@ -325,12 +325,22 @@ Binario `3ca89ed2…` en los dos drones, modo misión, baterías al 100 % (16.40
 
 **Lectura.**
 - **Altura:** el MPC sigue mucho mejor la altura del explorador: p95 de 1.2 cm contra 5.4 cm del PID, gracias al observador de perturbación en z.
-- **Seguimiento horizontal:** algo peor que el PID (5 cm más de error medio), por los pesos xy más suaves que hicieron falta para no oscilar con el retardo de actitud.
+- **Seguimiento horizontal:** algo peor que el PID (5 cm más de error medio). Casi todo ya aparecía en PID Backup con la misma tierra (+3–4 cm); al MPC a bordo solo le toca +1.4 / +1.5 cm de media, por los pesos xy más suaves que hicieron falta para no oscilar con el retardo de actitud.
 - **Tiempo:** la misión dura un 27 % menos que la PID. Se gana sobre todo en el regreso (9.7 s): con la lógica de la versión MPC no hay que esquivar en horizontal.
+- **Ojo, ese 27 % es de la lógica de tierra, no del MPC a bordo.**
+  - Contra `vuelo_052649` (la misma tierra en PID Backup), el MPC a bordo tardó **+7.6 s (+7 %)** de START a DONE.
+  - MISSION duró +13.6 s: el explorador llegó al waypoint 36 a los 77.7 s contra 69.2 s, y las visitas 5 y 6 llegaron 13.5 s después.
+  - La ganancia propia del controlador es la altura del explorador: p95 de 8.3 cm a 1.2 cm. Casi todo viene de que el MPC no trae el sobrepaso del despegue al entrar a MISSION; sin los primeros 8 s es 1.4 contra 1.15 cm.
+  - Tabla completa en el §7.6 de `INFORME_VUELO_DUAL_29NOV.md`.
 
 **Apilado (pendiente de seguridad).**
 - Estuvieron apilados (horizontal < 0.5 m) **12.7 s**, y en un momento el explorador quedó justo encima (0.005 m).
-- **La Δz mínima fue 0.70 m**, debajo de `dz_min` = 0.8 m: el respondedor bajó hasta **0.185 m** por el downwash, más que con el PID en PID Backup (0.129 m) y más que el criterio de 0.10 m de la Etapa 9c.
+- **La Δz mínima fue 0.70 m**, debajo de `dz_min` = 0.8 m.
+- El respondedor bajó hasta **0.185 m** por el downwash, más que con el PID en PID Backup (0.129 m) y más que el criterio de 0.10 m de la Etapa 9c.
+  - **La Δz de 0.70 m no la causó el hundimiento**, que la sube: el respondedor tocó 0.565 m a los 72.5 s de MISSION, con Δz ≈ 0.98 m.
+  - Al recuperarse se pasó hasta 0.84 m (consigna 0.75), todavía bajo el explorador. **Ese rebote bajó la Δz a 0.70 m**, a los 74.2 s.
+  - Las consignas están en Δz = 0.80 m exactos (`qd2_mission_step` sube z_E de 1.5 a z_R + `dz_min` = 1.55 m), así que no hay margen.
+  - En la primera pasada (10.1–13.8 s de MISSION) la Δz también bajó a 0.75 m.
 - El feedforward de downwash usa `F0` = 5.9 N, que es un **supuesto**; con este vuelo se puede medir el valor real.
 - Mientras tanto conviene subir `z_E`, o que la tierra exija más Δz, antes de más vuelos apilados.
 
@@ -352,6 +362,11 @@ Binario `3ca89ed2…` en los dos drones, modo misión, baterías al 100 % (16.40
 | 66.9–70.6 s | 3.7 s | 0.05 m | 0.75–0.85 m | 4.5 / 9.0 N | 23.8 N | 0.056 m |
 | 125.5–128.8 s | 3.3 s | 0.00 m | 0.81–0.95 m | 8.8 / 16.2 N | **30.0 N (saturado 0.46 s)** | 0.150 m |
 | 129.9–134.5 s | 4.6 s | 0.13 m | 0.70–0.94 m | 4.8 / 14.2 N | 28.7 N | 0.149 m |
+
+- **Las pasadas 2 y 3 son un solo apilado.** Van de 68.7 a 77.7 s desde MISSION, y en el hueco el explorador siguió encima (horizontal ≤ 0.13 m).
+  - El hueco de 128.8–129.9 s es el rato en que el respondedor estuvo debajo de 0.6 m. `medir_downwash.py` descarta esas muestras (`z2 > 0.6`).
+  - Ahí cae el hundimiento máximo real: **0.185 m** (0.565 m a los 129.4 s del modelo), no 0.150 m.
+  - Ni la fuerza medida ni el ajuste de F0 incluyen ese segundo, así que F0 = 15.7 N puede quedarse corto.
 
 - Con el explorador prácticamente encima (horizontal < 0.2 m, Δz ≈ 0.83 m): **8.5 N en promedio**, unos 60 % del peso del respondedor.
 - Ajuste por mínimos cuadrados del modelo de `qd2_downwash` sobre 845 muestras con horizontal < 0.8 m: **F0 = 15.7 N** con el `sigma` del modelo (0.25 m), contra el **supuesto de 5.9 N** (2.7 veces menos). Con `sigma` libre: F0 = 17.7 N, `sigma` = 0.20 m, R² = 0.75, rms 2.1 N.
@@ -443,3 +458,32 @@ Con la calibración de OptiTrack del Team3:
 - `config/estacion_dual.json` quedó con `version_control` = MPC porque el lanzador lo cambia solo al elegir. No se sube: el repo sigue proponiendo PID.
 
 Métricas y figuras en `docs/informe_vuelo_dual_29nov/pid_1625/` y `mpc_1645/`; informe §7.7.
+
+### 29-nov: los vuelos de las 16:25 y 16:45 quedan como estándar (modo crackhead)
+
+El profesor tomó `vuelo_162546` (PID) y `vuelo_164516` como el estándar del proyecto. Al de las 16:45 el equipo le llama **modo crackhead**: tierra `QD2_MissionCtrl_Dual_MPC` con `MPC Mode` en PID Backup todo el vuelo. Ficha completa y procedimiento en `docs/ESTANDAR_29NOV.md`.
+
+**El crackhead vuela el PID del Equipo2.** Se compararon `QD2_DroneStack_MPC.slx` y `equipo2_original/QD2_DroneStack_PID_2021a.slx` bloque por bloque:
+- mismas ganancias del COMMANDER y del STABILIZER, misma FSM y mismo estimador de actitud;
+- lo agregado (MPC en sombra, PID-MPC Switch, PROTOCOL CHECK, Goto de batería y actitud) no toca al PIV en PID Backup.
+
+Lo que lo hace parecido al MPC es la lógica de tierra (apilar, z_E = 1.55 m, homes a ≥ 0.8 m). La config de los dos vuelos es igual campo por campo a la del commit `982ee7c` (tag `estandar-29nov`), salvo `version_control`.
+
+**Lo que no estaba congelado, y lo que se hizo:**
+
+| Faltaba | Ahora |
+|---|---|
+| El crackhead no era una opción: salía solo si el operador no pasaba el switch a MPC, y el banner decía que lo pasara | `INICIAR_DUAL.bat` pregunta **1) PID, 2) CRACKHEAD, 3) MPC a bordo**; `iniciar_lab.ps1 -Modo mpc -Variante crackhead` (la variante por omisión) |
+| El `InitFcn` de `MPC Mode` lo regresa a MPC en cada arranque; el lanzador lo corregía después de arrancar y, si fallaba, solo avisaba | `iniciar_tierra_lab` le quita el `InitFcn` en memoria y pone PID Backup **antes del build**. Aborta si no hay exactamente un `MPC Mode`. En crackhead además bloquea el doble clic (`OpenFcn`). Después de arrancar comprueba el switch y, si no queda en PID Backup, detiene la tierra |
+| Nada revisaba el binario | El lanzador compara el md5 con el del estándar (PID `00d4d46e…`, MPC `3ca89ed2…`); si no coincide, pregunta antes de seguir |
+| La caja negra no distinguía el crackhead del MPC a bordo ni guardaba la calibración | La estación acepta `--variante pid\|crackhead\|mpc_a_bordo` (la pasa el lanzador); la cabecera guarda `variante_control` y `optitrack_cal` (ruta, md5, tamaño y fecha del `.cal`) |
+| La calibración del Team3 está fuera del repo | El lanzador imprime su md5 y su fecha. **Pendiente en el lab:** copiarla a `config/optitrack/` y anotar su md5 en la ficha |
+
+- **Probado** en MATLAB R2025a sobre un modelo de prueba con el mismo switch:
+  - con el `InitFcn` original, el switch vuelve a MPC (`sw` = 0) en cada actualización; sin él, se queda en PID Backup;
+  - `open_system` (el doble clic) lo cambia, salvo que tenga `OpenFcn`;
+  - en crackhead, el doble clic queda bloqueado; en MPC a bordo sigue funcionando;
+  - con dos bloques `MPC Mode`, `preparar_mpc_mode` aborta.
+- **Falta probarlo** en la PC del lab con R2022a y el modelo real.
+- **Márgenes del estándar** (ficha, "Márgenes conocidos"): el respondedor bajó 0.122 m al apilarse (Etapa 9c pide ≤ 0.10 m), Δz mínima 0.810 m, pitch del explorador de 12.8° al despegar en PID y batería del dron 1 en 14.32 V crudo.
+- **`vuelo_161822` (4/6)** fue por la colocación de las piezas: una toma a 0.35 m del tubo, y otra que no entró en la imagen. La toma de (−1.10, 1.37) del estándar también se ve solo en el borde de la imagen.
