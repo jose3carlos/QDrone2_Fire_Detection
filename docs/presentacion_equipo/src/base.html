@@ -1,0 +1,137 @@
+<meta charset="utf-8">
+<title>Drones contra el Huachicol</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen&family=IBM+Plex+Sans:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/* Concepto: una consola retro de laboratorio. Escena de pixeles a la izquierda (lo que pasa en la arena),
+   texto legible a la derecha; todo en un escenario 16:9 de 1280x720 que se escala a la ventana.
+   Diseno de un solo tema oscuro a proposito (pantalla de consola). */
+:root {
+  --noche: #0d1020; --fondo: #151a30; --panel: #1e2542; --linea: #3a4570;
+  --tinta: #eef1fb; --gris: #a9b2cc; --grisO: #6b7596;
+  --teal: #3ad1c5; --ambar: #ffb347; --rojo: #ff4d5e; --verde: #7bd968; --azul: #5b8cff; --morado: #c77dff;
+  --f-pixel: 'Press Start 2P', 'Silkscreen', ui-monospace, monospace;
+  --f-etiqueta: 'Silkscreen', 'Press Start 2P', ui-monospace, monospace;
+  --f-texto: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --f-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body { background: var(--noche); color: var(--tinta); font-family: var(--f-texto); overflow: hidden; }
+#app { height: 100%; display: flex; flex-direction: column; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 10px; gap: 8px; box-sizing: border-box; }
+#barra { display: flex; align-items: center; gap: 10px; min-height: 34px; }
+#secciones { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+#secciones::-webkit-scrollbar { display: none; }
+.sec { font-family: var(--f-etiqueta); font-size: 11px; letter-spacing: .04em; color: var(--gris); background: transparent; border: 1px solid var(--linea); padding: 5px 8px; cursor: pointer; white-space: nowrap; }
+.sec.on { color: var(--noche); background: var(--teal); border-color: var(--teal); }
+.sec:hover { border-color: var(--teal); }
+button:focus-visible { outline: 2px solid var(--ambar); outline-offset: 2px; }
+.ctl { font-family: var(--f-etiqueta); font-size: 12px; background: var(--panel); color: var(--tinta); border: 1px solid var(--linea); padding: 6px 10px; cursor: pointer; }
+.ctl:hover { border-color: var(--teal); }
+.ctl[aria-pressed="true"] { border-color: var(--ambar); color: var(--ambar); }
+#contador { font-family: var(--f-mono); font-size: 12px; color: var(--gris); font-variant-numeric: tabular-nums; min-width: 56px; text-align: right; }
+#marco { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; overflow: hidden; }
+#stage { width: 1280px; height: 720px; position: absolute; left: 50%; top: 50%; margin: -360px 0 0 -640px; background: var(--fondo); border: 2px solid var(--linea); box-shadow: 0 0 0 6px var(--noche), 0 18px 60px rgba(0,0,0,.55); transform-origin: center center; overflow: hidden; }
+#stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.10) 0 1px, transparent 1px 3px); }
+#escena { position: absolute; image-rendering: pixelated; image-rendering: crisp-edges; background: var(--noche); cursor: pointer; }
+#cabeza { position: absolute; }
+#kicker { font-family: var(--f-etiqueta); font-size: 15px; color: var(--teal); letter-spacing: .08em; text-transform: uppercase; }
+#titulo { font-family: var(--f-pixel); font-weight: 400; font-size: 25px; line-height: 1.4; margin: 10px 0 0; text-wrap: balance; color: var(--tinta); font-variant-ligatures: none; font-feature-settings: "liga" 0, "clig" 0; }
+#cuerpo { position: absolute; overflow: hidden; }
+#puntos { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+#puntos li { font-size: 21px; line-height: 1.38; padding-left: 26px; position: relative; color: var(--tinta); transition: opacity .35s, color .35s; }
+#puntos li::before { content: ""; position: absolute; left: 4px; top: 11px; width: 10px; height: 10px; background: var(--teal); box-shadow: 3px 3px 0 var(--noche); }
+#puntos li.apagado, #extra .apagado { opacity: .22; }
+#puntos b, #extra b { color: var(--ambar); font-weight: 600; }
+#puntos code, #extra code { font-family: var(--f-mono); font-size: .86em; color: var(--teal); background: var(--noche); padding: 1px 5px; }
+#extra { margin-top: 14px; }
+#extra:empty { display: none; }
+#pie { position: absolute; left: 0; right: 0; bottom: 0; height: 46px; display: flex; align-items: center; gap: 14px; padding: 0 28px; background: var(--noche); border-top: 2px solid var(--linea); }
+#pasos { display: flex; gap: 5px; }
+#pasos i { width: 12px; height: 12px; background: var(--panel); border: 1px solid var(--linea); }
+#pasos i.on { background: var(--ambar); border-color: var(--ambar); }
+#paso-txt { font-family: var(--f-mono); font-size: 15px; color: var(--ambar); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pie-ayuda { font-family: var(--f-etiqueta); font-size: 11px; color: var(--grisO); }
+
+/* split: escena 768x432 a la izquierda; texto a la derecha */
+#stage[data-layout="split"] #escena { left: 28px; top: 132px; width: 768px; height: 432px; }
+#stage[data-layout="split"] #cabeza { left: 28px; top: 26px; right: 28px; }
+#stage[data-layout="split"] #cuerpo { left: 824px; top: 132px; right: 28px; bottom: 60px; }
+/* wide: escena 1152x432 arriba; texto abajo en dos columnas */
+#stage[data-layout="wide"] #escena { left: 64px; top: 112px; width: 1152px; height: 432px; }
+#stage[data-layout="wide"] #cabeza { left: 64px; top: 22px; right: 64px; }
+#stage[data-layout="wide"] #titulo { font-size: 23px; }
+#stage[data-layout="wide"] #cuerpo { left: 64px; top: 556px; right: 64px; bottom: 52px; }
+#stage[data-layout="wide"] #puntos { grid-template-columns: 1fr 1fr; column-gap: 34px; row-gap: 4px; }
+#stage[data-layout="wide"] #puntos li { font-size: 18px; }
+#stage[data-layout="wide"] #puntos li::before { top: 9px; }
+/* full: escena 1280x720 de fondo; titulo y texto en paneles */
+#stage[data-layout="full"] #escena { left: 0; top: 0; width: 1280px; height: 720px; }
+#stage[data-layout="full"] #cabeza { left: 56px; top: 64px; max-width: 760px; background: rgba(13,16,32,.86); border: 2px solid var(--linea); padding: 22px 28px; }
+#stage[data-layout="full"] #titulo { font-size: 36px; line-height: 1.35; }
+#stage[data-layout="full"] #cuerpo { left: 56px; top: 300px; max-width: 700px; background: rgba(13,16,32,.86); border: 2px solid var(--linea); padding: 18px 24px; bottom: auto; }
+/* texto: sin escena (tablas, glosario) */
+#stage[data-layout="texto"] #cabeza { left: 64px; top: 30px; right: 64px; }
+#stage[data-layout="texto"] #cuerpo { left: 64px; top: 140px; right: 64px; bottom: 60px; }
+#stage[data-layout="texto"] #puntos { grid-template-columns: 1fr 1fr; column-gap: 40px; }
+
+/* tablas y tarjetas dentro de #extra */
+.tabla { width: 100%; border-collapse: collapse; font-size: 17px; }
+.tabla th { font-family: var(--f-etiqueta); font-size: 12px; font-weight: 400; color: var(--teal); text-align: left; letter-spacing: .05em; padding: 6px 10px; border-bottom: 2px solid var(--linea); }
+.tabla td { padding: 7px 10px; border-bottom: 1px solid var(--panel); vertical-align: top; font-variant-numeric: tabular-nums; }
+.tabla td.num { font-family: var(--f-mono); text-align: right; }
+.tabla tr.apagado td { opacity: .22; }
+.ecuacion { font-family: var(--f-mono); font-size: 19px; background: var(--noche); border: 1px solid var(--linea); border-left: 4px solid var(--ambar); padding: 10px 14px; color: var(--tinta); line-height: 1.5; }
+.ecuacion .c { color: var(--gris); font-size: 15px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { font-family: var(--f-etiqueta); font-size: 12px; padding: 5px 9px; border: 1px solid var(--linea); color: var(--gris); }
+.chip.a { color: var(--ambar); border-color: var(--ambar); }
+.chip.t { color: var(--teal); border-color: var(--teal); }
+.chip.r { color: var(--rojo); border-color: var(--rojo); }
+.chip.v { color: var(--verde); border-color: var(--verde); }
+.cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.tarjeta { background: var(--panel); border: 1px solid var(--linea); padding: 12px 14px; font-size: 17px; line-height: 1.4; }
+.tarjeta h4 { margin: 0 0 6px; font-family: var(--f-etiqueta); font-weight: 400; font-size: 13px; letter-spacing: .05em; color: var(--teal); }
+.fuente { font-family: var(--f-mono); font-size: 12px; color: var(--grisO); margin-top: 10px; }
+
+#notas { position: absolute; right: 16px; bottom: 16px; width: min(560px, calc(100% - 32px)); max-height: 46%; overflow: auto; background: var(--panel); border: 2px solid var(--ambar); padding: 14px 18px; z-index: 5; font-size: 16px; line-height: 1.5; box-shadow: 6px 6px 0 var(--noche); }
+#notas h3 { margin: 0 0 6px; font-family: var(--f-etiqueta); font-weight: 400; font-size: 12px; color: var(--ambar); letter-spacing: .08em; }
+#indice { position: absolute; inset: 0; background: rgba(7,9,16,.94); z-index: 6; padding: 24px max(24px, env(safe-area-inset-left, 0px)); overflow: auto; }
+#indice-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; margin-top: 14px; }
+.ind { text-align: left; display: grid; grid-template-columns: 34px 1fr; gap: 2px 8px; background: var(--panel); border: 1px solid var(--linea); color: var(--tinta); padding: 8px 10px; cursor: pointer; font-family: var(--f-texto); font-size: 14px; }
+.ind:hover { border-color: var(--teal); }
+.ind-n { font-family: var(--f-mono); color: var(--ambar); grid-row: span 2; }
+.ind-s { font-family: var(--f-etiqueta); font-size: 10px; color: var(--teal); }
+#indice h2 { font-family: var(--f-pixel); font-weight: 400; margin: 0; font-size: 22px; }
+@media (max-width: 700px) { #pie-ayuda { display: none; } .sec { font-size: 10px; padding: 4px 6px; } }
+@media (prefers-reduced-motion: reduce) { #puntos li { transition: none; } }
+</style>
+
+<div id="app">
+  <div id="barra">
+    <nav id="secciones" aria-label="Secciones"></nav>
+    <button class="ctl" id="btn-indice" type="button" title="Índice (I)">Índice</button>
+    <button class="ctl" id="btn-notas" type="button" aria-pressed="false" title="Notas del presentador (N)">Notas</button>
+    <button class="ctl" id="btn-ant" type="button" aria-label="Anterior">◀</button>
+    <button class="ctl" id="btn-sig" type="button" aria-label="Siguiente">▶</button>
+    <span id="contador">1 / 1</span>
+  </div>
+  <div id="marco">
+    <div id="stage" data-layout="split">
+      <canvas id="escena" width="256" height="144" aria-label="Animación en pixel art de la diapositiva"></canvas>
+      <header id="cabeza"><div id="kicker"></div><h1 id="titulo"></h1></header>
+      <section id="cuerpo"><ul id="puntos"></ul><div id="extra"></div></section>
+      <footer id="pie"><div id="pasos"></div><div id="paso-txt"></div><div id="pie-ayuda">→ / ESPACIO avanza · ← regresa · N notas · I índice</div></footer>
+      <aside id="notas" hidden><h3>LO QUE DICE EL PRESENTADOR</h3><div id="notas-texto"></div></aside>
+      <div id="indice" hidden><h2>Índice</h2><button class="ctl" id="indice-cerrar" type="button" style="margin-top:10px">Cerrar (Esc)</button><div id="indice-lista"></div></div>
+    </div>
+  </div>
+</div>
+<script>
+/*__FONT__*/
+/*__ENGINE__*/
+/*__SLIDES__*/
+DECK.start();
+</script>

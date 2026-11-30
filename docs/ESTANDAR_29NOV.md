@@ -139,7 +139,8 @@ Los dos vuelos usaron la calibración que hizo el Team3 el 29-nov a las 13:43:
 
 - **Qué fallaba antes:** el `.slx` de tierra MPC trae en `MPC Mode` un `InitFcn` que lo regresa a MPC en cada
   arranque. El lanzador lo pasaba a PID Backup después de arrancar y, si fallaba, solo avisaba. Reiniciar la tierra
-  desde Simulink hacía despegar con el MPC, y despegar con el MPC volteó al dron 1 el 29-nov.
+  desde Simulink hacía despegar con el MPC. Despegar con el MPC volteó al dron 1 el 29-nov en `vuelo_031346`.
+  En `vuelo_051253` también se volteó, pero no hay registro de qué controlador volaba.
 - **Lo que hace ahora `iniciar_tierra_lab`**, en memoria y sin guardar el `.slx`:
   - quita ese `InitFcn` y pone PID Backup **antes del build**; si no encuentra exactamente un bloque `MPC Mode`, no
     compila;
