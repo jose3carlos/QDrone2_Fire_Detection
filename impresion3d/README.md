@@ -13,8 +13,9 @@ En `placas/` hay archivos 3MF con las piezas ya acomodadas y en su orientación 
 | `placa3_ROJO_valvulas_cuerpo_tuerca_zapata.3mf` | Rojo | 3 cuerpos, 3 tuercas, 3 zapatas con balero y 1 probeta de calibración | Cuerpos: capa 0.2, 4 perímetros, gyroid 25 %, brim 5 mm. Tuercas: idealmente capa 0.12–0.16 y 100 % de relleno (ajústalo por objeto) |
 | `placa4_ROJO_valvulas_vastago_volante.3mf` | Rojo | 3 vástagos con volante (llevan rosca M16) | **Capa 0.12–0.16**, 4 perímetros, 30 %, **brim 5–8 mm** |
 | `placa5_PETG_soporte_camara_A_B.3mf` | PETG o ASA (PLA solo para probar el ajuste) | Soporte de la cámara: adaptador **A** (de pie) y abrazadera **B** (de lado), 1 de cada uno. Solo se monta uno; antes imprime `stl/soporte_camara_probeta.stl` | Capa 0.2, 4 perímetros, 5 capas arriba y abajo, gyroid 40 %, sin soportes, **brim 5 mm** |
+| `placa6_PETG_soporte_camara_T.3mf` | PETG | **Soporte en T v2, el que vuela el explorador** (ver "Soporte en T v2"). Antes imprime `stl/soporte_camara_T_probeta.stl` y pasa la prueba de tinta | Capa 0.2, 4 perímetros, 6 capas arriba y abajo, relleno 100 % (rectilíneo, 0/90 con el vástago), 240–250 °C, ventilador ≤ 40 %, sin soportes |
 
-Las piezas sueltas están en `stl/`, para imprimir más o rearmar las placas. Las versiones editables están en `step/` (se abren en FreeCAD o SolidWorks), y los scripts paramétricos en `cad/` (`fuegos.py`, `valvula.py`, `soporte_camara.py`).
+Las piezas sueltas están en `stl/`, para imprimir más o rearmar las placas. Las versiones editables están en `step/` (se abren en FreeCAD o SolidWorks), y los scripts paramétricos en `cad/` (`fuegos.py`, `valvula.py`, `soporte_camara.py`, `soporte_camara_T.py`).
 
 Si solo tienes un color para los fuegos, usa `stl/fuego_{A,B,C}_monocolor.stl`.
 
@@ -50,7 +51,60 @@ Usa **1 balero 608-2ZZ por válvula**. También existe `valvula_zapata_sin_baler
 - **Fuegos:** ~96 × 90–97 mm de base y 96 / 112 / 125 mm de alto (C / A / B). Desde arriba se ven como una estrella roja con centro amarillo.
 - **Válvula:** volante de Ø66 mm (5 rayos) y 137 mm de altura total sobre el piso.
 
+## Soporte en T v2 (el que vuela el explorador)
+Script: `cad/soporte_camara_T.py`. El explorador voló el estándar del 29-nov con una placa en T amarilla de PLA:
+- 2 tornillos M3 en las roscas traseras de la D435, con la cámara colgando y las lentes hacia abajo;
+- un solo perno (M6 o 1/4-20) que pasa por una barra de carbono del chasis;
+- un cajeado de 1.9 mm donde se acuesta la barra, que es el antigiro.
+
+El equipo 1 la rompió el 30-nov por el piso de 2.2 mm del cajeado. Según las fotos, la barra (~12.4 mm) se montaba ~1.2 mm sobre el escalón de la ranura. Al apretar la tuerca, el piso trabajaba como palanca sobre ese filo (~200 MPa con 1 N·m). La v2 se modeló a partir de fotos de la pieza rota (escala: los 45 mm entre tornillos de la cámara).
+
+Cambios de la v2 (misma interfaz con la cámara y con el chasis):
+- La ranura se recorre hacia la cámara: de −8.0/+6.6 a −5.6/+9.0 mm del perno. Mantiene el mismo largo y el mismo juego, y la barra ya no se monta en el escalón. El círculo del ensanche pasa a R 12.2.
+- Piso de 2.2 a 4.0 mm, y toda la placa de 4.1 a 5.9 mm. Sigue imprimiéndose plana, sin soportes. **La cámara queda 1.8 mm más abajo** respecto a la barra. Para la geolocalización son ~1 mm en el piso a 1.5 m; no se cambia `offset_camara_m`.
+- Una caja de Ø7.4 en las orejas: la cabeza del M3 apoya a 4.1 mm, así que siguen siendo **M3×6**.
+- Redondeos: r 2 donde arrancó la grieta, r 0.6 en el pie de las paredes del cajeado y r 4 cabeza-vástago.
+- Agujero del perno de Ø6.6. Las bocas del lado de la cama llevan un chaflán de 0.4.
+- PETG: más tenaz que el PLA, aguanta la temperatura de la cámara y fluye menos bajo los tornillos.
+
+| Pieza (`stl/`) | Para qué |
+|---|---|
+| `soporte_camara_T_probeta` | **Imprimir primero** (~15 min): la lengüeta con 13 mm de vástago |
+| `soporte_camara_T_reforzado` | La pieza final, por defecto. 14.6 g maciza |
+| `soporte_camara_T_pose_original` | Mismo diseño con 4.1/2.2 mm: deja la cámara donde estaba. Contra golpes resiste lo mismo que la original; úsala sólo si la cámara de la reforzada queda demasiado cerca del piso |
+
+**Antes de imprimir la final:**
+1. Mide `h`: de la cara inferior de la barra de carbono al piso, con el dron apoyado. La cara de las lentes queda a `h − 29.1` mm del piso con la reforzada (`h − 27.2` con la original). Confirma también que la cámara no es lo primero que toca el piso.
+2. Mide con calibrador lo que marca `MEDIR` en el script:
+   - del perno a cada borde de la barra, a 12–15 mm a cada lado del vástago;
+   - el diámetro del ensanche;
+   - el perno: M6 o 1/4-20, y su largo;
+   - el espesor de la barra.
+
+   Si algo cambia, edítalo y regenera.
+3. **Prueba de la probeta**, con la tuerca apretada al par de servicio:
+   - la probeta asienta plana sobre la barra;
+   - **prueba de tinta**: pinta con plumón la cara inferior de la barra y el ensanche, monta, aprieta y desmonta. Debe haber tinta sólo en el piso del cajeado, nada en el filo del escalón, en las cuñas ni en las paredes;
+   - al empujarla a los extremos de su juego, la barra no se sube a ninguna pared.
+
+**Tornillería y armado:**
+- Cámara: 2 **M3×6** sin rondana, a ~0.15 N·m. Quedan 1.9 mm dentro de la cámara; Intel permite 3 como máximo. No reutilices los tornillos de la amarilla sin medirlos.
+- Perno: rondana DIN 9021 6.4×18 bajo la cabeza (lado de la cámara), DIN 125 sobre el carbono y tuerca con nylon. Largo mínimo bajo la cabeza:
+  - M6: 17.2 mm (M6×20);
+  - 1/4-20: 20.0 mm (7/8").
+
+  El perno original sobresalía ~10 mm de la tuerca, así que probablemente alcanza.
+- Antes de apretar, **empuja la placa hacia la cámara** para que la pared de la ranura toque la barra. Así la orientación se repite cada vez que se monta.
+- Par: el de giro libre de la tuerca con nylon + 1 N·m como máximo. Reaprieta después del primer vuelo.
+- Después de montarla, repite la geolocalización de la etapa 5 del checklist.
+
+Renders: `renders/soporte_camara_T_*.png`. Regenerar:
+```powershell
+& "$env:USERPROFILE\.venvs\qdrone2_cad\Scripts\python.exe" cad\soporte_camara_T.py
+```
+
 ## Soporte de la cámara (RealSense hacia abajo)
+Variantes A y B: se diseñaron pero el dron vuela con la placa en T de arriba.
 Script: `cad/soporte_camara.py`. El soporte hace que la RealSense D435/D435i del QDrone 2 mire **hacia abajo** (nadir) para que el explorador use la imagen de **color**. No se taladra ni se modifica el chasis.
 
 **Concepto.** Si la cámara se gira en su lugar, el travesaño frontal y la placa inferior le tapan la vista. Por eso el soporte la **adelanta 42 mm**, hasta el hueco entre los dos aros delanteros, justo delante del borde del travesaño. Ahí la gira 90° sobre su eje largo:

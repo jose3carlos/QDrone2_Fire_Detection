@@ -13,6 +13,7 @@ PLACAS = {
     "placa3_ROJO_valvulas_cuerpo_tuerca_zapata": ["valvula_cuerpo"]*3 + ["valvula_tuerca"]*3 + ["valvula_zapata_balero"]*3 + ["valvula_probeta_perno"],
     "placa4_ROJO_valvulas_vastago_volante": ["valvula_vastago_volante"]*3,
     "placa5_PETG_soporte_camara_A_B": ["soporte_camara_A_adaptador", "soporte_camara_B_abrazadera"],
+    "placa6_PETG_soporte_camara_T": ["soporte_camara_T_reforzado"],
 }
 faltan = SOLO - set(PLACAS)
 if faltan: sys.exit(f"placas desconocidas: {sorted(faltan)}")

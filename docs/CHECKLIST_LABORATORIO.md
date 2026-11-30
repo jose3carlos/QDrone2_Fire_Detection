@@ -33,6 +33,8 @@ Tiempo total estimado en el laboratorio: **6–7 h** (las fotos reales van en pa
 
 ## Sesión previa. Soporte de la cámara (con el dron en el laboratorio, 1–2 días antes) — 1 h + impresión
 
+**El soporte con el que vuela el explorador es la placa en T** (sección "Soporte en T v2" de `impresion3d/README.md`). Para reponerla basta con imprimir su probeta (~15 min), pasar la prueba de tinta sobre la barra e imprimir `soporte_camara_T_reforzado` en PETG; los pasos de abajo son sólo para las variantes A/B, que nunca se montaron.
+
 Sigue `impresion3d/README.md`, sección "Soporte de la cámara". La pieza A tarda varias horas en imprimirse, así que no cabe en la etapa 5.
 - [ ] Imprime la probeta (~30 min). Con ella elige `TUERCA_EC_A` (fila, eje vertical) y `TUERCA_EC_B` (pared, eje horizontal) y comprueba el patrón de 45 mm con la cámara.
 - [ ] Fotos del frente, de un lado y de abajo del explorador. Mide con calibrador los valores `MEDIR EN LAB` (espesor del carbono, travesaño, lengüeta de la escuadra original, enchufe USB-C, altura de la cámara sobre el piso, aros) y confirma que la escuadra original usa los 2 M3 traseros (A) o no (B).
@@ -115,7 +117,8 @@ Sigue `impresion3d/README.md`, sección "Soporte de la cámara". La pieza A tard
 - [ ] El explorador (el que lleva la D435i hacia abajo) se coloca **siempre en la menor x**.
 - [ ] **`camara.dron`** de `estacion.json` = número del dron que lleva la D435i (por defecto 1). La estación toma el video SIEMPRE de `ip_dron{camara.dron}` y **bloquea START** (409, aviso rojo "El explorador es el dron N pero la cámara está en el dron M") si el explorador es el otro: en dual, reacomodar los drones (el de la cámara con la **menor x**) o cambiar `camara.dron` (**pero si el dron de la cámara YA está en la menor x, los rigid bodies o las IPs están cruzados: no reacomodar, hacer la prueba de correspondencia de la Etapa 6**); en solo explorador, `mision.dron_solo` debe ser igual a `camara.dron` (`preflight_lab.py` da FALLA si no). La cabecera de la cámara dice `dron M (camara.dron)` y la tarjeta de ese dron lleva **CÁMARA**.
 - [ ] **Soporte de la cámara** (`impresion3d/README.md`, sección "Soporte de la cámara"). La impresión y el montaje se hacen en la **sesión previa** (al inicio de este checklist); aquí solo se verifica:
-  - Variante montada: A / B. Cámara con 2 M3×6 (**nunca M3×8**): lentes abajo, rejilla hacia adelante y USB a la derecha (lado de la muesca en V) → `rotacion_montaje = 0`.
+  - Variante montada: T v2 reforzada / T v2 pose original / A / B. Cámara con 2 M3×6 (**nunca M3×8**; en la T v2 reforzada la cabeza va en su caja): lentes abajo, rejilla hacia adelante y USB a la derecha (en A/B, lado de la muesca en V) → `rotacion_montaje = 0`.
+  - T v2: perno con rondana DIN 9021 bajo la cabeza, DIN 125 sobre el carbono y tuerca con nylon; antes de apretar, empuja la placa hacia la cámara; par = giro libre de la tuerca + 1 N·m como máximo.
   - Con el dron en el piso, la cara de las lentes queda a ≥ 10 mm del piso: ______ mm. Las hélices giran a mano sin tocar nada y el cable USB no está tenso.
   - Mide la posición de la lente RGB (la del extremo opuesto al USB) respecto al pivote de Motive: x ______, y ______, z ______ m. Para z, si la pose está corregida con `bias_z`: altura sobre el piso + 0.004. Mídelo con el dron **nivelado** y sin restar el pivote: la estación ya sabe por `optitrack.bias_z_dronN` que la pose corregida queda 0.07 m debajo del pivote y, al inclinarse el dron, gira el offset alrededor del pivote.
   - Escríbela en `camara.offset_camara_m` (estimado `[0.212, 0.0325, 0.019]`; hoy dice `[0.20, 0.0, -0.05]`) y reinicia la estación.
