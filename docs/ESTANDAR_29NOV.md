@@ -60,7 +60,7 @@ solo al elegir. El tag **`estandar-29nov`** apunta a ese commit.
 | Detección | confianza ≥ 0.9, `radio_cluster` 0.25 m, ≥ 3 observaciones, toma a ≤ 0.25 m del tubo, inclinación ≤ 15° |
 | Drones | dron 1 = explorador y cámara (`.16`, rigid body 1, `bias_z` −0.111); dron 2 = respondedor (`.13`, rigid body 2, `bias_z` −0.114) |
 | Rigid bodies | `Dual_29nov_v3.motive` (copia en `config/motive/`) |
-| Soporte de la cámara | placa en T amarilla de PLA (4.1 mm, piso de 2.2), lentes hacia abajo. El equipo 1 la rompió el 30-nov. Su reemplazo es la T v2 de PETG (`impresion3d/cad/soporte_camara_T.py`, variante reforzada): la cámara queda 1.8 mm más abajo y la config no cambia. Después de montarla, repetir la geolocalización de la etapa 5 del checklist |
+| Soporte de la cámara | placa en T amarilla de PLA (4.1 mm, piso de 2.2), lentes hacia abajo. El equipo 1 la rompió el 30-nov. Su reemplazo es la T v2 de PETG (`impresion3d/cad/soporte_camara_T.py`, variante reforzada): la cámara queda 1.8 mm más abajo y la config no cambia. Ajustó perfecto con los valores por defecto (30-nov). Después de montarla, repetir la geolocalización de la etapa 5 del checklist |
 
 ## Rastreo: la calibración del Team3
 

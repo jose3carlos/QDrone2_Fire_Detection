@@ -73,6 +73,8 @@ Cambios de la v2 (misma interfaz con la cámara y con el chasis):
 | `soporte_camara_T_reforzado` | La pieza final, por defecto. 14.6 g maciza |
 | `soporte_camara_T_pose_original` | Mismo diseño con 4.1/2.2 mm: deja la cámara donde estaba. Contra golpes resiste lo mismo que la original; úsala sólo si la cámara de la reforzada queda demasiado cerca del piso |
 
+**Validada el 30-nov:** la impresión de la v2 ajustó perfecto en el dron con los valores por defecto del script, sin regenerar. Las cotas marcadas `MEDIR` sólo hay que revisarlas si cambia el chasis o la barra.
+
 **Antes de imprimir la final:**
 1. Mide `h`: de la cara inferior de la barra de carbono al piso, con el dron apoyado. La cara de las lentes queda a `h − 29.1` mm del piso con la reforzada (`h − 27.2` con la original). Confirma también que la cámara no es lo primero que toca el piso.
 2. Mide con calibrador lo que marca `MEDIR` en el script:
