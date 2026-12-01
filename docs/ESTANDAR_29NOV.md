@@ -168,3 +168,15 @@ Los dos vuelos usaron la calibración que hizo el Team3 el 29-nov a las 13:43:
 - **Batería:** volar con los packs a ~16.4 V en reposo, como en el estándar.
 
 Datos: `docs/INFORME_VUELO_DUAL_29NOV.md` §7.7 y `docs/informe_vuelo_dual_29nov/{pid_1625,mpc_1645}/metricas.json`.
+
+## Vuelos posteriores en los mismos modos
+
+| Fecha | Vuelo | Modo | Resultado | START → DONE | Diferencias con el estándar |
+|---|---|---|---|---|---|
+| 30-nov | `vuelo_191953` (video) | PID | DONE, 5/5 | 148.9 s | Otras piezas; una toma quedó a 0.25–0.33 m del tubo y se rechazó. TAKEOFF 5 s más largo |
+| 30-nov | `vuelo_193036` (video) | crackhead (`mpc_status` = 4 todo el vuelo) | DONE, 6/6 | 108.9 s | Otras piezas; segunda pasada apilados (6.1 s) con el respondedor 0.191 m bajo su consigna |
+
+- En los dos: 26 y 33 cortes cortos de rastreo del dron 1 (≤ 0.1 s).
+- El Equipo1 había recalibrado OptiTrack a las 18:30, y estos vuelos usaron la calibración del Team3.
+
+Análisis y videos en `docs/informe_vuelos_30nov/`.

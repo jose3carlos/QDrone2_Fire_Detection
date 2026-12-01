@@ -487,3 +487,16 @@ Lo que lo hace parecido al MPC es la lógica de tierra (apilar, z_E = 1.55 m, ho
 - **Falta probarlo** en la PC del lab con R2022a y el modelo real.
 - **Márgenes del estándar** (ficha, "Márgenes conocidos"): el respondedor bajó 0.122 m al apilarse (Etapa 9c pide ≤ 0.10 m), Δz mínima 0.810 m, pitch del explorador de 12.8° al despegar en PID y batería del dron 1 en 14.32 V crudo.
 - **`vuelo_161822` (4/6)** fue por la colocación de las piezas: una toma a 0.35 m del tubo, y otra que no entró en la imagen. La toma de (−1.10, 1.37) del estándar también se ve solo en el borde de la imagen.
+
+### 30-nov: dos vuelos con video (PID y crackhead)
+
+`vuelo_191953` (PID) y `vuelo_193036` (crackhead), con los videos `30Nov26_PID.mp4` y `30Nov26_PID2.mp4` del usuario. Análisis completo en `docs/informe_vuelos_30nov/README.md`; videos en Git LFS.
+
+- **PID:** DONE con 5/5. La sexta pieza, una toma en ~(−1.45, −1.57), quedó a 0.25–0.33 m del tubo y la estación la rechazó. El TAKEOFF duró 14.6 s: la FSM a bordo pasó a 1 a los 5.5 s de START, por una causa que no se sabe.
+- **Crackhead:** DONE con 6/6 y MISSION de 75.1 s.
+  - `log_30-Nov-2026_19-29-31_RespuestaMPC.mat` da `mpc_status` = 4 en los dos drones todo el vuelo.
+  - Se voló con el código de `926839c`, sin el candado de `MPC Mode` (`964e2b2` llegó a la PC después). Por eso la cabecera no trae `variante_control`.
+  - Segunda pasada apilados (52.8–59.0 s de MISSION), con el respondedor marcando un fuego en (−0.20, 1.33) bajo la ruta del explorador: Δz mínima 0.785 m y respondedor 0.191 m bajo su consigna, contra 0.122 m en el estándar.
+- **Rastreo:** 26 / 33 cortes del dron 1 (≤ 0.1 s, sin alertas) contra 1 / 0 en el estándar.
+  - El Equipo1 recalibró OptiTrack el 30-nov a las 18:30 (`OptiTrack\Equipo1\Calibration_30nov.cal`) y los vuelos usaron la del Team3 del 29-nov. Es una posible causa, no confirmada.
+  - Revisar el rastreo en el piso antes del próximo vuelo.
