@@ -174,6 +174,11 @@ p.planta.dt_int  = 0.001;   % s, paso interno de integración
 % SUPUESTO: F0 no sale de una medición ni de una fuente; se eligió para que
 % el empuje perdido a 1 m sea ~20 % del peso (orden de magnitud plausible).
 % Hay que medirlo en el laboratorio (dron de abajo en hover, el otro encima).
+% Dic-2026: medido con los 4 vuelos apilados del 29/30-nov -> F0 ~14 N, sigma
+% ~0.20 m. Ese modelo medido es el del CONTROLADOR (p.mpc.dw, qd2_mpc_build);
+% p.dw sigue siendo el de la PLANTA de las simulaciones y se deja como estaba
+% para no cambiar los resultados de referencia de las pruebas ni del simulador.
+% Para simular con el chorro real: p.dw.F0 = 14; p.dw.sigma = 0.20.
 p.dw.F0      = 5.9;     % N (supuesto, ver arriba)
 p.dw.sigma   = 0.25;    % m, ancho gaussiano del chorro
 p.dw.dz_on   = 0.10;    % m, el efecto aparece con dz > ~0.1 m

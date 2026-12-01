@@ -13,8 +13,10 @@ param(
     [switch]$Revisar,     # solo revisa y muestra lo que haria; no lanza nada
     [switch]$Elegir,      # dual: pregunta al inicio si se vuela PID, crackhead o MPC a bordo y ajusta version_control
     # Solo con -Modo mpc (tierra MPC). crackhead = estandar del 29-nov 16:45: MPC Mode en PID Backup TODO el vuelo,
-    # con el doble clic del switch bloqueado. mpc_a_bordo = despegar en PID Backup y pasar a MPC a mano en
-    # HOVER_READY (29-nov 06:03, experimental). Sin -Variante, -Modo mpc vuela crackhead.
+    # con el doble clic del switch bloqueado. mpc_a_bordo = MPC a bordo (experimental): con el binario de
+    # binarios_dron\mpc_despegue (dic-2026, fase de despegue) se puede despegar en MPC; sin el, el binario del
+    # estandar y despegar en PID Backup, pasando a MPC a mano en HOVER_READY (29-nov 06:03). Sin -Variante,
+    # -Modo mpc vuela crackhead. El crackhead SIEMPRE usa binarios_dron\QD2_DroneStack_MPC (md5 3ca89ed2...).
     [ValidateSet('crackhead', 'mpc_a_bordo')][string]$Variante = 'crackhead'
 )
 $ErrorActionPreference = 'Stop'
@@ -33,7 +35,8 @@ if ($Elegir -and -not $Detener -and $Modo -ne 'solo') {
     Write-Host '  1) PID        - tierra QD2_MissionCtrl_Dual_PID_2D y el binario PID del Equipo2 (estandar 29-nov 16:25)'
     Write-Host '  2) CRACKHEAD  - tierra QD2_MissionCtrl_Dual_MPC y QD2_DroneStack_MPC con MPC Mode en PID Backup'
     Write-Host '                  TODO el vuelo: el PID del Equipo2 con la logica de mision MPC (estandar 29-nov 16:45)'
-    Write-Host '  3) MPC a bordo - lo mismo que 2, pero pasando MPC Mode a MPC a mano en HOVER_READY (06:03, experimental)'
+    Write-Host '  3) MPC a bordo - lo mismo que 2, pero pasando MPC Mode a MPC a mano (experimental). Con el binario de'
+    Write-Host '                  binarios_dron\mpc_despegue (dic-2026) se puede pasar antes de Takeoff; sin el, en HOVER_READY'
     if ($Revisar) { $r = $def; Write-Host ('[revisar] se elegiria ' + $def + ' (la ultima usada: ' + $ultima + ')') -ForegroundColor DarkGray }
     else { $r = Read-Host ('Escribe 1, 2 o 3 y Enter (solo Enter = ' + $def + ', la ultima usada: ' + $ultima + ')') }
     if ([string]::IsNullOrWhiteSpace($r)) { $r = $def }
@@ -64,6 +67,14 @@ $binDron = 'QD2_DroneStack_PID_2021a.rt-linux_qdrone2'
 $verCfg = if ($cfg.version_control) { ([string]$cfg.version_control).ToUpper() } else { 'PID' }
 $verModo = if ($Modo -eq 'mpc') { 'MPC' } else { 'PID' }
 if ($Modo -eq 'mpc' -or ($Detener -and $verCfg -eq 'MPC')) { $binDron = 'QD2_DroneStack_MPC.rt-linux_qdrone2' }
+# MPC a bordo con fase de despegue (dic-2026): binario aparte, compilado en binarios_dron\mpc_despegue
+# (GUIA_BUILD_QUARC_LAB 2.5b) con el mismo nombre de archivo, para no pisar el del crackhead. Si todavia no
+# existe, la opcion 3 sigue con el binario del estandar (despegue en PID Backup, como el 29-nov 06:03).
+$mpcDespegue = $false
+if ($Modo -eq 'mpc' -and $Variante -eq 'mpc_a_bordo' -and -not $Detener) {
+    $binDirDesp = Join-Path $binDir 'mpc_despegue'
+    if (Test-Path (Join-Path $binDirDesp $binDron)) { $binDir = $binDirDesp; $mpcDespegue = $true }
+}
 $mdlTierra = switch ($Modo) { 'mpc' { 'QD2_MissionCtrl_Dual_MPC' } 'dual' { 'QD2_MissionCtrl_Dual_PID_2D' } default { 'QD2_MissionCtrl_Dual_PID' } }
 $ipPc = if ($cfg.red.ip_pc) { $cfg.red.ip_pc } else { '192.168.2.11' }
 $puertoWeb = if ($cfg.red.puerto_web) { [int]$cfg.red.puerto_web } else { 8080 }
@@ -135,7 +146,16 @@ if ($esDual) {
     $rb = Join-Path $binDir $binDron
     if (Test-Path $rb) {
         $md5b = (Get-FileHash $rb -Algorithm MD5).Hash.ToLower()
-        if ($md5b -eq $md5Estandar[$binDron]) { Write-Host ('Binario del dron: ' + $binDron + ' = el del estandar 29-nov (md5 ' + $md5b.Substring(0, 8) + '...)') -ForegroundColor Green }
+        if ($mpcDespegue) {
+            # No es el estandar a proposito: no se compara ni se pregunta, solo se registra cual vuela.
+            if ($md5b -eq $md5Estandar[$binDron]) {
+                Write-Host ('OJO: binarios_dron\mpc_despegue tiene el binario del estandar 29-nov (md5 ' + $md5b.Substring(0, 8) + '...), sin la fase de despegue: despega en PID Backup.') -ForegroundColor Yellow
+                $mpcDespegue = $false
+            } else {
+                Write-Host ('Binario del dron: mpc_despegue\' + $binDron + ' (MPC con fase de despegue, md5 ' + $md5b + '). No es el estandar; el del crackhead no se toca.') -ForegroundColor Green
+            }
+        }
+        elseif ($md5b -eq $md5Estandar[$binDron]) { Write-Host ('Binario del dron: ' + $binDron + ' = el del estandar 29-nov (md5 ' + $md5b.Substring(0, 8) + '...)') -ForegroundColor Green }
         else {
             Write-Host ('OJO: ' + $binDron + ' tiene md5 ' + $md5b + ', no el del estandar 29-nov (' + $md5Estandar[$binDron] + ').') -ForegroundColor Yellow
             if ($Modo -eq 'mpc') { Write-Host '  La tierra QD2_MissionCtrl_Dual_MPC debe ser de la misma construccion (alerta 10 si no).' -ForegroundColor Yellow }
@@ -359,8 +379,15 @@ if ($Modo -eq 'mpc' -and $Variante -eq 'crackhead') {
     Write-Host '- Se apila con dz = 0.80 m exactos y sin compensar el downwash (el respondedor bajo 0.12 m el 29-nov): homes a >= 1.4 m, como en el estandar.'
     Write-Host '- Revisa en Simulink que MPC Mode diga PID Backup antes de START. Si la tierra se reinicio sin este lanzador, vuelve a correrlo.'
     Write-Host '- En la tarjeta de cada dron: FSM a bordo 1 IDLE, sin alerta 10 y bateria visible (no despegar con menos de ~15.5 V).'
+} elseif ($Modo -eq 'mpc' -and $mpcDespegue) {
+    Write-Host '- MPC a bordo CON FASE DE DESPEGUE (dic-2026, experimental, binarios_dron\mpc_despegue): MPC Mode arranca en PID Backup. Para despegar en MPC, pasalo a MPC en Simulink ANTES de Takeoff (primeras pruebas: un dron, manual, en (0, 0), con la mano en el switch). Si oscila, regresalo a PID Backup.' -ForegroundColor Yellow
+    Write-Host '- Despues del vuelo: en ...RespuestaMPC.mat, mpc_status = 0 desde FSM 4 confirma que despego el MPC (4 = PID Backup).' -ForegroundColor Yellow
+    Write-Host '- Si relanzas un dron a mano (comandos de Conexiones), hazlo desde binarios_dron\mpc_despegue: desde binarios_dron lanzarias el del estandar, sin fase de despegue.' -ForegroundColor Yellow
+    Write-Host '- Con MPC a bordo el explorador va mas lento y se apilan mas tiempo (29-nov 06:03: 12.7 s apilados, dz 0.70 m). No es el estandar.' -ForegroundColor Yellow
+    Write-Host '- En la tarjeta de cada dron: FSM a bordo 1 IDLE, sin alerta 10 y bateria visible (no despegar con menos de ~15.5 V).'
 } elseif ($Modo -eq 'mpc') {
     Write-Host '- MPC a bordo (experimental): iniciar_tierra_lab deja MPC Mode en PID Backup al arrancar y le quita el InitFcn (en memoria). Despega asi y pasalo a MPC a mano con los dos drones en HOVER_READY. Revisa en Simulink que diga PID Backup antes de START.' -ForegroundColor Yellow
+    Write-Host '- Este es el binario del estandar 29-nov (sin fase de despegue): NO despegues en MPC. Para despegar en MPC hay que compilar binarios_dron\mpc_despegue (GUIA_BUILD_QUARC_LAB 2.5b).' -ForegroundColor Yellow
     Write-Host '- Con MPC a bordo el explorador va mas lento y se apilan mas tiempo (29-nov 06:03: 12.7 s apilados, dz 0.70 m). No es el estandar.' -ForegroundColor Yellow
     Write-Host '- En la tarjeta de cada dron: FSM a bordo 1 IDLE, sin alerta 10 y bateria visible (no despegar con menos de ~15.5 V).'
 }

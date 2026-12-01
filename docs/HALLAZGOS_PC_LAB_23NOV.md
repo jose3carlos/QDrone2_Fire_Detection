@@ -500,3 +500,42 @@ Lo que lo hace parecido al MPC es la lógica de tierra (apilar, z_E = 1.55 m, ho
 - **Rastreo:** 26 / 33 cortes del dron 1 (≤ 0.1 s, sin alertas) contra 1 / 0 en el estándar.
   - El Equipo1 recalibró OptiTrack el 30-nov a las 18:30 (`OptiTrack\Equipo1\Calibration_30nov.cal`) y los vuelos usaron la del Team3 del 29-nov. Es una posible causa, no confirmada.
   - Revisar el rastreo en el piso antes del próximo vuelo.
+
+### 1-dic: MPC que despega sin PID Backup y feedforward con el downwash medido (librería; binario aparte, sin volar)
+
+Cambios en `simulink_qdrone2/lib` (todo dentro de `p.mpc`, que solo usa el MPC a bordo; la tierra `QD2_MissionCtrl_Dual_MPC` y la librería de misión no leen `p.mpc` ni `p.dw`). El `.slx` no cambia: el bloque MPC a bordo (chart_225) llama a `qd2_params` / `qd2_mpc_*` al compilar.
+
+**Qué se encontró antes de cambiar nada** (16 cajas negras del 29/30-nov, los RespuestaMPC y un arnés de despegue en MATLAB que reproduce el PID real: FSM 4→5 en 2.25 s contra 2.24-2.28 s medidos):
+- Desde el reajuste del 29-nov **nadie había probado despegar en MPC**; la regla "despegar en PID Backup" viene de `vuelo_031346` (pesos viejos).
+- Al entrar a FSM 4 el dron ya flota a 0.09-0.135 m (efecto suelo, la rampa de FSM 3 llega a 13.27 N) y viene deslizándose hacia −x a 0.1-0.7 m/s (hasta 0.44 m): en FSM 3 nadie controla la actitud. Eso está en la lógica del Equipo2 dentro del `.slx` y no se cambia.
+- El PIV frena ese deslizamiento con hasta 27° de pitch comandado cerca del piso. La consigna de z ya llega suavizada (rate limiter de tierra + sigmoide del Pose Switchbox), así que una rampa propia en el MPC empeoraba (sobrepaso de 6-10 cm).
+- Downwash: con los 4 vuelos apilados (muestras con T < 22 N) el modelo da **F0 ≈ 14 N, sigma ≈ 0.20 m** (los 3 vuelos PIV, sin truncar, dan 13.2-14.6 N); con el otro encima a Δz 0.8 m son ~7.8 N y el feedforward cubría 3.3 N. La cadena del feedforward es rápida (loopback 4-5 ms). El 15.7 N anterior salía de un solo episodio de `vuelo_060324` con T > 22 N, que no se explica con los datos: o el chorro se reforzó, o los motores no entregaron el empuje pedido (en el crackhead del 30-nov el PID pidió ≤ 22.3 N y se hundió lo mismo, 0.191 m). Por eso **no se subió T_max**.
+
+**Cambios:**
+1. **Fase de despegue** (`usar_despegue = 1`): si el MPC arranca con z < 0.25 m, hasta pasar 0.25 m (o 3 s): roll/pitch acotados a 0.20 rad (en el QP y en el comando), observador xy y sesgo de actitud congelados, `d_hat` acotado a ±3 m/s² y sembrado una vez en `g − 13.9/masa` = 0.568 m/s² (hover real medido en FSM 5: 13.8-14.0 N). Un cambio PIV→MPC por encima de 0.25 m no la activa.
+2. **Feedforward con el downwash medido:** `p.mpc.dw` (F0 14 N, sigma 0.20 m). `p.dw` queda como la planta de las simulaciones (sin cambiar, para no mover las referencias de las pruebas).
+3. **`d_max` 6 → 10 m/s²** (con 6, `d_hat` se quedaba en el tope en los apilados largos).
+4. Se probó subir el observador de z a 9 rad/s y **se descartó**: casi no aportaba con el feedforward nuevo y bajaba el retardo de empuje tolerable del lazo z de ~40 a ~25 ms (ciclo límite T 5↔30 N en el despegue dual con un paso de Rate Transition).
+
+**Simulación (versión final contra HEAD; planta con retardo de actitud 0.10-0.25 s, efecto suelo, sesgo, piso con fricción, masas 1.407/1.504 kg; 40 casos):**
+
+| | HEAD | Final |
+|---|---|---|
+| Inclinación real con z < 0.25 m (media [máx]) | 9.9° [11.9°] | **7.7° [9.4°]** (PID: 27-30°) |
+| Inclinación total (media [máx]) | 10.3° [17.2°] | 8.4° [12.2°] |
+| Sobrepaso z / tiempo a 0.1 m | 0 / 1.68 s | 0 / 1.69 s |
+| Avance xy después de FSM 4 (media [máx]) | 0.32 [0.62] m | 0.36 [0.74] m |
+| Volteos | 0/40 | 0/40 |
+| Pasada apilada, chorro 14 N: hundimiento / sobrepaso al irse | 0.046 / 0.051 m | **0.029 / 0.029 m** |
+| Pasada, chorro 17.7 N | 0.071 / 0.072 m | 0.043 / 0.039 m |
+| Ráfaga ×2 durante 1.5 s, 14 / 17.7 N (hundimiento) | 0.146 / 0.313 m | 0.135 / 0.303 m (satura igual en 30 N) |
+| Chorro real de 11 N (sobreestimado) | 0.032 m | 0.024 m |
+| Margen de retardo de empuje del lazo z / ruido de T en hover | ~40 ms / 0.141 N | igual |
+
+- El precio de la fase: con el deslizamiento pesimista (sesgo −4.75°, vx 0.77 m/s al entrar a FSM 4, más que lo medido) el dron avanza 0.04-0.12 m más; con el sesgo de −2.8° solo ≤ 0.02 m.
+- Dron atorado en el piso con la consigna subiendo: llega a 30 N igual que HEAD (lo satura el error de posición, no `d_hat`); con la cota de ±3 tarda un poco más.
+- **Equivalencia:** con `usar_despegue = 0`, `d_max` 6 y `dw = p.dw` la cuenta es bit a bit la de HEAD (40 despegues, 8 cambios PIV→MPC, secuencias con NaN y con el otro encima). Codegen de una réplica del chart_225 con MATLAB Coder R2025a: OK, MEX igual a MATLAB (8.7e-18). **No se probó en R2022a/QUARC.**
+- **Pruebas** (`test_qd2_lib`, R2025a): 65/70. Fallan las 4 de falla apilada que ya fallaban desde el reajuste del 29-nov (escape 0.46→0.48 m, sigue bajo 0.85-0.9 m) y `test_caido_codegen_dual` (tierra PID), que falla igual en HEAD (0.92 s contra 0.95). Las dos que comparan con la base usan `mpc_como_29nov` y pasan.
+- **Límite del modelo:** no tiene contacto de patas al inclinarse cerca del piso (en `vuelo_031346` se midieron 33° con el comando acotado a 20°), y su PID no reproduce el volteo de `vuelo_051253`. Por eso el primer vuelo es un solo dron en manual (CHECKLIST Etapa 9e).
+
+**Crackhead intacto:** su binario (`binarios_dron\QD2_DroneStack_MPC.rt-linux_qdrone2`, md5 `3ca89ed2…`) no se recompila. El nuevo se compila aparte en `binarios_dron\mpc_despegue` (GUIA_BUILD_QUARC_LAB §2.5b) y solo lo usa la opción 3 de `INICIAR_DUAL.bat`; si no existe, la opción 3 sigue como antes (despegue en PID Backup). La opción 2 nunca lo toca.

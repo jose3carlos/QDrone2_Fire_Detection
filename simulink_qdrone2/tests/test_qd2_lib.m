@@ -268,11 +268,17 @@ hay_qp = ~isempty(which('quadprog')) && license('test', 'Optimization_Toolbox');
 err_max = 0;
 for k = 1:20
     x0 = [2*randn; randn; 0.2*randn];
-    xe = [x0(1); 0; 0; x0(2); 0; 0; 0; x0(3); 0];
+    % dic-2026: z = 1 m (en el aire). Con z = 0 el MPC arranca en la fase de
+    % despegue (cota att_max_desp), que se prueba aparte abajo.
+    xe = [x0(1); 0; 1; x0(2); 0; 0; 0; x0(3); 0];
     ms = qd2_mpc_init(p);
-    u = qd2_mpc_position(xe, [0;0;0;0], nan(6,1), p, ms);
-    [~, ms] = qd2_mpc_position(xe, [0;0;0;0], nan(6,1), p, qd2_mpc_init(p));
+    u = qd2_mpc_position(xe, [0;0;1;0], nan(6,1), p, ms);
+    [~, ms] = qd2_mpc_position(xe, [0;0;1;0], nan(6,1), p, qd2_mpc_init(p));
     tc.verifyLessThanOrEqual(abs(u(3)), m.att_max + 1e-12);
+    % arrancando en el piso: fase de despegue, cota más chica
+    xs = xe; xs(3) = 0.10;
+    us = qd2_mpc_position(xs, [0;0;1;0], nan(6,1), p, qd2_mpc_init(p));
+    tc.verifyLessThanOrEqual(max(abs(us(2:3))), min(m.att_max, m.att_max_desp) + 1e-12);
     if hay_qp
         f = m.Fxy*x0;
         Uq = quadprog(m.Hxy, f, [], [], [], [], -m.att_max*ones(N,1), m.att_max*ones(N,1), [], ...
@@ -2242,6 +2248,9 @@ for j = 1:numel(ops)
     % qd2_mpc_position hace exactamente la cuenta de antes.
     ops{j}.p.mpc.usar_obs_xy = 0;
     ops{j}.p.mpc.usar_bias_att = 0;
+    % dic-2026: fase de despegue apagada y observador z / downwash del
+    % controlador como en el binario del 29-nov.
+    ops{j}.p = mpc_como_29nov(ops{j}.p);
 end
 campos = {'estado', 'sp', 'sp_mision', 'arm', 'takeoff', 'pos', 'alerta', 'guard', 'y64', 'falla', 'falla_fase', 'escape', 'fsm'};
 Ln = cell(size(ops));
@@ -2437,6 +2446,21 @@ function restaurar_lib(d, nombres)
 rmpath(d);
 clear(nombres{:});
 if exist(d, 'dir'), rmdir(d, 's'); end
+end
+
+function p = mpc_como_29nov(p)
+% MPC a bordo como en el binario del 29-nov (3ca89ed2…): sin fase de
+% despegue, observador de z de 6 rad/s con d_max 6 y feedforward de downwash
+% con p.dw. Con esto qd2_mpc_position hace la misma cuenta que la base.
+m = p.mpc;
+m.usar_despegue = 0;
+m.w_obs = 6.0;
+lam0 = exp(-m.w_obs*m.Ts);
+m.obs_l1 = 2 - 2*lam0;
+m.obs_l2 = (lam0^2 - 1 + m.obs_l1)/m.Ts;
+m.d_max = 6.0;
+m.dw = p.dw;
+p.mpc = m;
 end
 
 function r = ternario(c, a, b)
@@ -2869,6 +2893,9 @@ for j = 1:numel(ops)
     % qd2_mpc_position hace exactamente la cuenta de antes.
     ops{j}.p.mpc.usar_obs_xy = 0;
     ops{j}.p.mpc.usar_bias_att = 0;
+    % dic-2026: fase de despegue apagada y observador z / downwash del
+    % controlador como en el binario del 29-nov.
+    ops{j}.p = mpc_como_29nov(ops{j}.p);
 end
 campos = {'estado', 'sp', 'sp_mision', 'arm', 'takeoff', 'pos', 'alerta', 'guard', 'y64', 'falla', 'falla_fase', 'escape', 'fsm'};
 Ln = cell(size(ops));

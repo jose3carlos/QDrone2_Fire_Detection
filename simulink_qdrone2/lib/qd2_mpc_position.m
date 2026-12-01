@@ -8,7 +8,9 @@ function [u, mst, info] = qd2_mpc_position(x_est, ref, other, p, mst)
 %   ref   : 4x1 [x y z yaw] deseados (ya suavizados por el Pose Switchbox).
 %   other : 6x1 [x y z vx vy vz] del otro dron (índices 17-22 del mensaje
 %           MPC). Si other(3) no es finito no se usa feedforward.
-%   p     : qd2_params() (usa p.mpc, p.dw, p.T_trim, p.masa, p.g).
+%   p     : qd2_params() (usa p.mpc, p.T_trim, p.masa, p.g). El modelo de
+%           downwash del feedforward es p.mpc.dw (desde dic-2026; antes p.dw,
+%           que ahora solo usa la planta de las simulaciones).
 %   mst   : estado persistente, qd2_mpc_init(p) al arrancar.
 %
 %   u     : 5x1 [T roll pitch yaw_rate status]  (N, rad, rad, rad/s, -)
@@ -22,8 +24,13 @@ function [u, mst, info] = qd2_mpc_position(x_est, ref, other, p, mst)
 %   empuje [T_min, T_max] resuelto con FISTA (iteraciones fijas, reinicio
 %   adaptativo, arranque en caliente). En z: observador de perturbación
 %   (offset-free) + feedforward de downwash con la pose del otro dron
-%   (qd2_downwash con p.dw), propagada con su velocidad sobre el horizonte.
+%   (qd2_downwash con p.mpc.dw), propagada con su velocidad sobre el horizonte.
 %   Yaw: control P como el original.
+%   Fase de despegue (p.mpc.usar_despegue, dic-2026): si el MPC arranca con el
+%   dron debajo de p.mpc.z_desp, acota roll/pitch a att_max_desp, congela el
+%   observador xy y el sesgo de actitud, acota d_hat a +-d_max_desp y lo
+%   arranca en g - T_hover_medido/masa, hasta pasar z_desp o t_desp_max s.
+%   Ver qd2_mpc_build.
 %#codegen
 
 m  = p.mpc;
@@ -47,6 +54,30 @@ pos = x_est(1:3);
 vel = x_est(4:6);
 phi = x_est(7); th = x_est(8); psi = x_est(9);
 
+% ---------------- Fase de despegue (usar_despegue, dic-2026) -------------
+% Se decide en la primera llamada válida después de qd2_mpc_init: activa solo
+% si el dron está debajo de z_desp (FSM 4 recién empezada, o un cambio
+% PIV -> MPC muy cerca del piso). Arrancar más arriba la deja terminada.
+% d_hat se siembra una sola vez, al decidirla.
+en_fase = 0;
+if m.usar_despegue > 0.5
+    if mst.fase_desp < -0.5
+        mst.fase_desp = double(pos(3) < m.z_desp);
+        mst.t_desp = 0;
+        if mst.fase_desp > 0.5 && m.usar_obs > 0.5
+            % el empuje real de hover es ~T_hover_medido, no T_trim
+            mst.d_hat = min(max(m.g - m.T_hover_medido/m.masa, -m.d_max_desp), m.d_max_desp);
+        end
+    end
+    if mst.fase_desp > 0.5
+        mst.t_desp = mst.t_desp + Ts;
+        if pos(3) >= m.z_desp || mst.t_desp >= m.t_desp_max
+            mst.fase_desp = 0;
+        end
+    end
+    en_fase = double(mst.fase_desp > 0.5);
+end
+
 % ---------------- Observador de perturbación vertical --------------------
 if mst.init == 0
     mst.v_hat = vel(3);
@@ -57,6 +88,9 @@ else
     mst.v_hat = v_pred + m.obs_l1*e;
     mst.d_hat = mst.d_hat + m.obs_l2*e;
     mst.d_hat = min(max(mst.d_hat, -m.d_max), m.d_max);
+    if en_fase > 0.5
+        mst.d_hat = min(max(mst.d_hat, -m.d_max_desp), m.d_max_desp);
+    end
 end
 if m.usar_obs < 0.5
     mst.d_hat = 0;
@@ -90,9 +124,13 @@ if mst.init_xy == 0
 else
     v_pred = mst.v_xy_hat + Ts*(m.g*mst.th_xy_prev + mst.d_xy_hat);
     e = [vxh vyh] - v_pred;
-    mst.v_xy_hat = v_pred + m.obs_xy_l1*e;
-    mst.d_xy_hat = mst.d_xy_hat + m.obs_xy_l2*e;
-    mst.d_xy_hat = min(max(mst.d_xy_hat, -m.d_max_xy), m.d_max_xy);
+    if en_fase > 0.5
+        mst.v_xy_hat = [vxh vyh];   % fase de despegue: d_xy_hat congelado
+    else
+        mst.v_xy_hat = v_pred + m.obs_xy_l1*e;
+        mst.d_xy_hat = mst.d_xy_hat + m.obs_xy_l2*e;
+        mst.d_xy_hat = min(max(mst.d_xy_hat, -m.d_max_xy), m.d_max_xy);
+    end
 end
 mst.th_xy_prev = [thx thy];
 if m.usar_obs_xy < 0.5
@@ -105,15 +143,21 @@ th_ss = min(max(-mst.d_xy_hat/m.g, -0.5*m.att_max), 0.5*m.att_max);
 % ve). b = actitud medida - respuesta de primer orden a lo que se mandó,
 % filtrado lento (tau_bias_att). Los comandos que salen se corrigen con -b.
 if m.usar_bias_att > 0.5 && m.usar_att_medida > 0.5
-    eb = [thx thy] - mst.att_aplicado;
-    mst.b_att_hat = mst.b_att_hat + (Ts/m.tau_bias_att)*(eb - mst.b_att_hat);
-    mst.b_att_hat = min(max(mst.b_att_hat, -m.b_max_att), m.b_max_att);
+    if en_fase < 0.5                % fase de despegue: b_att_hat congelado
+        eb = [thx thy] - mst.att_aplicado;
+        mst.b_att_hat = mst.b_att_hat + (Ts/m.tau_bias_att)*(eb - mst.b_att_hat);
+        mst.b_att_hat = min(max(mst.b_att_hat, -m.b_max_att), m.b_max_att);
+    end
 else
     mst.b_att_hat = [0 0];
 end
 
-lb = -m.att_max*ones(N,1);
-ub =  m.att_max*ones(N,1);
+att_lim = m.att_max;
+if en_fase > 0.5
+    att_lim = min(m.att_max, m.att_max_desp);
+end
+lb = -att_lim*ones(N,1);
+ub =  att_lim*ones(N,1);
 
 fx = m.Fxy*[pxh; vxh; thx - th_ss(1)];
 fx(1) = fx(1) - m.Rdxy*(mst.ux_prev - th_ss(1));
@@ -137,7 +181,7 @@ for k = 1:N
         tk = (k-1)*Ts;
         ps = pos + vel*tk;
         po = other(1:3) + other(4:6)*tk;
-        F = qd2_downwash(ps, po, p.dw);
+        F = qd2_downwash(ps, po, m.dw);
         a_ff = F(3)/masa;
     end
     if k == 1
@@ -155,7 +199,7 @@ U0 = [mst.Uz(2:N); mst.Uz(N)];
 % ---------------- Comandos -------------------------------------------------
 % Ux/Uy son la actitud que se quiere lograr; se manda esa menos el sesgo
 % estimado (b_att_hat = 0 si usar_bias_att = 0: igual que antes).
-u_aplicado = min(max([Ux(1) Uy(1)] - mst.b_att_hat, -m.att_max), m.att_max);
+u_aplicado = min(max([Ux(1) Uy(1)] - mst.b_att_hat, -att_lim), att_lim);
 pitch_c = u_aplicado(1);
 roll_c  = -u_aplicado(2);
 T_vert  = p.T_trim + Uz(1) - masa*dk(1);

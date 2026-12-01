@@ -253,6 +253,31 @@ get_param(bdroot, 'SystemTargetFile')              % quarc_linux_qdrone2.tlc
 - **Qué debe verse:** en las dos tarjetas, "FSM a bordo: 1 · IDLE", **sin alerta 10** y con la batería visible.
   - Alerta 10 = protocolo incorrecto: binario PID con tierra MPC, o dron y tierra de construcciones distintas.
 
+### 2.5b Binario MPC con fase de despegue (dic-2026), sin pisar el del crackhead
+El binario de `binarios_dron\QD2_DroneStack_MPC.rt-linux_qdrone2` (md5 `3ca89ed2…`) es el del **estándar crackhead** (ESTANDAR_29NOV.md): **no lo recompiles ni lo sobrescribas**. Los cambios de diciembre en `simulink_qdrone2/lib` (fase de despegue, downwash medido en el feedforward, tope de `d_hat` a 10 m/s²; ver HALLAZGOS 1-dic) van en un binario **aparte**, con el mismo nombre de archivo pero en la subcarpeta `binarios_dron\mpc_despegue`. Lo usa solo la opción **3) MPC a bordo** de `INICIAR_DUAL.bat`; la opción 2 sigue con el del estándar.
+- El `.slx` no cambia: el bloque MPC a bordo llama a `qd2_params` / `qd2_mpc_*` de `simulink_qdrone2/lib` al compilar, así que basta con tener la librería nueva en el path.
+- Es la opción C de §2.5, pero con la carpeta actual en `mpc_despegue` (QUARC deja el ejecutable en la carpeta actual):
+  ```matlab
+  mkdir C:\...\QD2\simulink_qdrone2\binarios_dron\mpc_despegue
+  cd C:\...\QD2\simulink_qdrone2\binarios_dron\mpc_despegue     % NO en binarios_dron: ahí está el del crackhead
+  load_system('..\..\versiones\R2022a\QD2_DroneStack_MPC.slx')
+  a = get_param('QD2_DroneStack_MPC', 'ExtModeMexArgs');
+  set_param('QD2_DroneStack_MPC', 'ExtModeMexArgs', [a ',''tcpip://192.0.2.1:17000''']);   % 192.0.2.1: no existe
+  qc_get_target_uri('QD2_DroneStack_MPC')      % debe decir tcpip://192.0.2.1:17000; si no, NO compiles
+  p = qd2_params(); [p.mpc.usar_despegue p.mpc.d_max p.mpc.dw.F0]   % debe dar 1 10 14 (librería nueva)
+  qc_build_model('QD2_DroneStack_MPC')
+  close_system('QD2_DroneStack_MPC', 0)        % sin guardar
+  ```
+- Comprueba que **los dos** binarios estén y sean distintos:
+  ```bat
+  cd C:\QD2\simulink_qdrone2\binarios_dron
+  certutil -hashfile QD2_DroneStack_MPC.rt-linux_qdrone2 MD5                 & rem debe seguir siendo 3ca89ed2...
+  certutil -hashfile mpc_despegue\QD2_DroneStack_MPC.rt-linux_qdrone2 MD5    & rem el nuevo: anótalo ______
+  ```
+- La tierra MPC **no** se recompila distinto: el protocolo (24/8 doubles, índice 24 = 2) es el mismo, y la tierra no usa nada de `p.mpc`.
+- Al lanzar la opción 3, el lanzador dice `Binario del dron: mpc_despegue\QD2_DroneStack_MPC...` con su md5. Si dice que es el del estándar, la carpeta tiene una copia del viejo: **no despegues en MPC**.
+- Primer vuelo con este binario: CHECKLIST_LABORATORIO, Etapa 9e.
+
 ### 2.6 Parar al final
 Con **los dos drones en el piso**: "Detener" de cada dron en Conexiones (`quarc_run -q …`) → Stop de tierra (`qc_stop_model(mdl)`) → cerrar la estación (Ctrl+C en su ventana).
 

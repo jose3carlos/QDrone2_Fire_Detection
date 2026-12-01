@@ -39,6 +39,10 @@ Rdxy = 40;        % sobre cambios de th_cmd     (antes 20)
 Qzv  = [60 10];   % [pos vel]
 Rz   = 0.05;      % sobre u (N)
 Rdz  = 0.2;
+% Observador de z: se queda en 6 rad/s. En dic-2026 se probó 9 rad/s: con el
+% feedforward de downwash medido (m.dw) casi no aportaba (hundimiento 0.029 ->
+% 0.028 m en simulación) y bajaba el retardo de empuje tolerable del lazo z de
+% ~40 a ~25 ms (ciclo límite T 5 <-> 30 N). Ver HALLAZGOS_PC_LAB_23NOV.md (1-dic).
 w_obs = 6.0;      % rad/s, polo doble del observador de perturbación
 lam0  = exp(-w_obs*Ts);
 l1    = 2 - 2*lam0;
@@ -83,8 +87,23 @@ m.Qz   = Qzv;  m.Rz  = Rz;   m.Rdz  = Rdz;
 m.w_obs   = w_obs;
 m.obs_l1  = l1;
 m.obs_l2  = l2;
-m.d_max   = 6.0;       % m/s^2, saturación de la perturbación estimada
+m.d_max   = 10.0;      % m/s^2, saturación de la perturbación estimada (antes 6;
+                       % con 6 d_hat se quedaba en el tope en los apilados largos)
 m.usar_ff = 1;         % feedforward de downwash con la pose del otro dron
+% Modelo de downwash DEL CONTROLADOR (dic-2026), separado de p.dw (que es el
+% de la planta de las simulaciones). Ajustado a los 4 vuelos apilados del
+% 29/30-nov (mpc_0526, mpc_0603, mpc_1645 y crackhead_1930, F = T*cos*cos -
+% m*a_z - base, muestras con T < 22 N): F0 = 14 N y sigma = 0.20 m, con el
+% otro justo encima a dz = 0.8 m da ~7.8 N (el supuesto anterior, 5.9 N /
+% 0.25 m, daba 3.3 N). La dependencia con dz solo está medida entre 0.70 y
+% 1.05 m (ahí la fuerza es casi plana); dz_on y l_dec quedan como estaban.
+m.dw.F0        = 14.0;   % N  (antes 5.9, supuesto)
+m.dw.sigma     = 0.20;   % m  (antes 0.25)
+m.dw.dz_on     = 0.10;   % m
+m.dw.l_dec     = 1.0;    % m
+m.dw.dz_max    = 3.0;    % m
+m.dw.ruido_rel = 0.30;   % (no lo usa el controlador; qd2_downwash lo pide)
+m.dw.ruido_xy  = 0.15;
 m.usar_obs = 1;        % observador de perturbación (offset-free)
 m.w_obs_xy  = w_obs_xy;
 m.obs_xy_l1 = l1xy;
@@ -95,6 +114,26 @@ m.usar_bias_att = 1;   % estimación del sesgo de actitud (comando vs medida, 29
 m.tau_bias_att  = 3.0; % s, filtro del sesgo (lento frente al lazo de posición)
 m.b_max_att     = 0.10; % rad (~5.7 deg)
 m.usar_att_medida = 1; % 1 = usa roll/pitch estimados del dron como estado
+% Fase de despegue (dic-2026), para despegar en MPC sin PID Backup. Se activa
+% solo si el MPC ARRANCA (qd2_mpc_init: al entrar a FSM 4, o al pasar de PIV
+% a MPC) con el dron por debajo de z_desp; termina al pasar z_desp o a los
+% t_desp_max s. Mientras dura: cota de roll/pitch att_max_desp (en el QP y en
+% el comando final), observador xy y sesgo de actitud congelados, d_hat
+% acotado a +-d_max_desp, y el observador de z arranca con
+% d_hat0 = g - T_hover_medido/masa en vez de 0. Un cambio PIV -> MPC en el
+% aire por encima de z_desp no la activa: ese caso queda igual que antes.
+% T_hover_medido: empuje real de hover medido en FSM 5 en los RespuestaMPC del
+% 29/30-nov (13.8-14.0 N con el Drone Weight de 1.504 kg). Si se cambia el
+% Drone Weight, chart_225 reconstruye p.mpc con la masa nueva y d_hat0 se
+% ajusta solo (con masa = 13.9/g da 0).
+% usar_despegue = 0: la cuenta es exactamente la de antes.
+m.usar_despegue = 1;
+m.z_desp        = 0.25;  % m
+m.t_desp_max    = 3.0;   % s
+m.att_max_desp  = 0.20;  % rad (~11.5 deg)
+m.d_max_desp    = 3.0;   % m/s^2: si el dron queda atorado en el piso, d_hat
+                         % no lleva el empuje hasta el tope (con 10: ~30 N)
+m.T_hover_medido = 13.9; % N
 m.masa = masa;
 m.g    = g;
 m.T_trim = p.T_trim;

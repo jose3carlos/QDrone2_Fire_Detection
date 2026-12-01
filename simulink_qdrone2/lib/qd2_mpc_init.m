@@ -22,4 +22,6 @@ mst.d_xy_hat  = [0 0];    % perturbación horizontal estimada (m/s^2, horizon fr
 mst.th_xy_prev = [0 0];   % [th_x th_y] medidos en el paso anterior
 mst.b_att_hat  = [0 0];   % sesgo de actitud estimado [th_x th_y] (rad): medida - modelo
 mst.att_aplicado = [0 0]; % primer orden de los comandos MANDADOS (con la corrección del sesgo)
+mst.fase_desp = -1;       % fase de despegue (dic-2026): -1 sin decidir, 1 activa, 0 terminada
+mst.t_desp    = 0;        % s dentro de la fase de despegue
 end

@@ -289,7 +289,7 @@ Un solo dron recorre la pista con la misión completa (despegue, N a `z_E`, dete
 - [ ] En seco: "FSM a bordo: 1 · IDLE" en los dos, **sin alerta 10**, batería visible en la tarjeta: dron 1 ______ V, dron 2 ______ V (no despegar con menos de ~15.5 V).
 
 9a. **Cada dron solo** (Command Source = 1, solo el dron 1; el dron 2 con el intercambio de la etapa 7):
-- [ ] Después de Start, switch **`MPC Mode` = PID Backup**. Su `InitFcn` lo regresa a MPC en cada arranque; desde el 29-nov `INICIAR_DUAL.bat` (opciones 2 y 3) le quita ese `InitFcn` en memoria y lo deja en PID Backup antes del build, y si no lo logra no arranca la tierra: revisa en Simulink que lo diga. Hover 30 s. **Nunca despegar con `MPC Mode` = MPC:** el MPC se activa en FSM 4, todavía en el piso. El 29-nov (`vuelo_031346`, pesos viejos) los dos drones oscilaron y el dron 1 se volteó (`HALLAZGOS_PC_LAB_23NOV.md`). Binario con los pesos reajustados, el observador horizontal y el sesgo de actitud: md5 `3ca89ed2…`.
+- [ ] Después de Start, switch **`MPC Mode` = PID Backup**. Su `InitFcn` lo regresa a MPC en cada arranque; desde el 29-nov `INICIAR_DUAL.bat` (opciones 2 y 3) le quita ese `InitFcn` en memoria y lo deja en PID Backup antes del build, y si no lo logra no arranca la tierra: revisa en Simulink que lo diga. Hover 30 s. **Nunca despegar con `MPC Mode` = MPC con el binario `3ca89ed2…`** (la única excepción es el binario de `mpc_despegue`, Etapa 9e): el MPC se activa en FSM 4, todavía en el piso. El 29-nov (`vuelo_031346`, pesos viejos) los dos drones oscilaron y el dron 1 se volteó (`HALLAZGOS_PC_LAB_23NOV.md`). Binario con los pesos reajustados, el observador horizontal y el sesgo de actitud: md5 `3ca89ed2…`.
 - [ ] En vuelo, cambiar `MPC Mode` a **MPC** (solo con la opción 3; con la 2, CRACKHEAD, el doble clic está bloqueado). Hover 30 s. Anotar la deriva ______ m y el error z ______ m. (29-nov, dron 1, binario `3ca89ed2…`: deriva media 0.030 m, máx. 0.072 m; error z rms 0.007 m. Ver `HALLAZGOS_PC_LAB_23NOV.md`.)
 
 **SEGUIR si:** con MPC la deriva < 0.10 m, z ± 0.05 m, sin FSM 7, y no hay "enlace perdido" falso (alerta 9 sin causa). **NO SEGUIR si:** hay alerta 9 o 10 sin causa, o el hover con MPC es peor que con PID Backup. En ese caso, volar MPC con `MPC Mode` = PID Backup y anotar.
@@ -305,6 +305,16 @@ Después de cada vuelo MPC: en `saved_data/QD2_MissionCtrl_Dual_MPC/log_<fecha>_
 **SEGUIR si:** Δz ≥ 0.8 m, el de abajo no baja más de 0.10 m por el downwash y no hay FSM 7/8. **NO SEGUIR si:** el dron de abajo se hunde o se desestabiliza. En ese caso: **Takeoff/Land abajo**, anotar y no repetir apilados.
 
 9d. (Solo si 9c salió limpio) **LAND ALL con los drones apilados:** R debe esperar a su altura hasta que E esté a ≥ 0.9 m en horizontal y después bajar.
+
+9e. **Despegue en MPC, sin PID Backup** (dic-2026, binario aparte con la fase de despegue; **no es el crackhead ni lo cambia**):
+- [ ] Compilar el binario en `binarios_dron\mpc_despegue` ([`GUIA_BUILD_QUARC_LAB.md`](GUIA_BUILD_QUARC_LAB.md) §2.5b). md5 nuevo ______. Comprobar que `binarios_dron\QD2_DroneStack_MPC.rt-linux_qdrone2` sigue siendo `3ca89ed2…` (el del crackhead).
+- [ ] `INICIAR_DUAL.bat` → **3) MPC a bordo**. El lanzador debe decir `Binario del dron: mpc_despegue\QD2_DroneStack_MPC...`. Si dice que es el del estándar, **no despegues en MPC**.
+- [ ] Primera prueba: **un solo dron**, Command Source = 1 (manual), el dron puesto en **(0, 0)** (en manual la consigna es la Default Position (0, 0, 1), no el punto de armado), batería ≥ 15.5 V.
+- [ ] Con el dron en el piso y desarmado: `MPC Mode` → **MPC** en Simulink. Arm → Takeoff, **con la mano en el switch**: si oscila o se inclina feo cerca del piso, `MPC Mode` → PID Backup; si no se recupera, Takeoff/Land abajo.
+- [ ] Hover 30 s y aterrizar con Takeoff/Land. En `…RespuestaMPC.mat`: `mpc_status` = **0 desde FSM 4** (si sale 4, despegó el PID). Anotar el pitch y roll máximos en los primeros 0.7 s ______° (simulación: ~6.5–8°, contra 25–30° del PID) y el deslizamiento ______ m.
+- [ ] Solo si salió limpio: el otro dron solo, y después los dos en misión (9b) despegando en MPC.
+
+**SEGUIR si:** inclinación < 15° cerca del piso, sin oscilación creciente, sin FSM 7. **NO SEGUIR si:** oscila al despegar: volver a despegar en PID Backup (opción 3 con el switch en PID Backup) y anotar.
 
 ## Etapa 10. Cierre — 15 min
 
