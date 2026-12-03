@@ -221,6 +221,7 @@ const DECK = (() => {
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let idx = 0, step = 0, stepStart = performance.now(), raf = 0, scene = null, px = null;
   const t0 = performance.now();
+  const ST_FIJO = (() => { try { const m = /[?&]st=([\d.]+)/.exec(location.search || ''); return m ? +m[1] : null; } catch (e) { return null; } })();
   const $ = s => document.querySelector(s);
 
   function add(def) { slides.push(def); }
@@ -262,7 +263,7 @@ const DECK = (() => {
     });
     // lienzo
     const cv = $('#escena');
-    const [W, H] = s.lienzo || ({ split: [256, 144], wide: [384, 144], full: [320, 180] }[s.layout || 'split']);
+    const [W, H] = s.lienzo || ({ split: [256, 144], wide: [384, 144], full: [320, 180], texto: [256, 144] }[s.layout || 'split']);
     cv.width = W; cv.height = H; cv.hidden = !s.escena;
     const ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
     px = makePX(ctx, W, H);
@@ -285,7 +286,8 @@ const DECK = (() => {
   function frame(now) {
     raf = requestAnimationFrame(frame);
     if (!scene || !px) return;
-    const t = Math.max(0, (now - t0) / 1000), st = Math.max(0, (now - stepStart) / 1000);
+    let t = Math.max(0, (now - t0) / 1000), st = Math.max(0, (now - stepStart) / 1000);
+    if (ST_FIJO != null) { st = ST_FIJO; t = 10 + ST_FIJO; } // depuracion: ?st=2.5 congela la animacion en ese segundo del paso
     try { scene(px, reduced ? 0 : t, step, reduced ? 99 : st); } catch (e) { console.error(e); cancelAnimationFrame(raf); }
   }
 

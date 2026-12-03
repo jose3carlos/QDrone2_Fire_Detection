@@ -3,6 +3,7 @@
   // Fuentes: ESTANDAR_29NOV.md:74-82 (.cal del Team3 pendiente de copiar), :151 (candado probado en R2025a, falta R2022a);
   // HALLAZGOS_PC_LAB_23NOV.md:372, 387, 414 (F0 medido 15.7 N, binario 16c924ff guardado fuera del repo);
   // INFORME_VUELO_DUAL_29NOV.md:3-6 (base para el documento del proyecto). La rubrica NO esta en el repo.
+  // Vuelos del 30-nov: docs/informe_vuelos_30nov/README.md ("Antes del próximo vuelo", tomas pegadas, colocación del estándar).
   const PISO = 118, H1 = 40, H2 = 214, ZE = 34, ZR = 76;
 
   function doc(px, x, y, c, s) {
@@ -46,7 +47,27 @@
       px.text('+ SU MD5', 128, 62, COL.gris, 1, 'center');
       px.text('CONFIG/OPTITRACK', 128, 76, COL.grisO, 1, 'center');
     },
-    // 2. candado del crackhead: probarlo en R2022a
+    // 2. antes de volar (vuelos del 30-nov): rastreo al 100 %, tomas pegadas al tubo y piezas del estandar
+    (px, t, st) => {
+      ART.optitrack(px, 78, 6, t); ART.optitrack(px, 170, 6, t + 0.4);
+      px.text('RASTREO', 128, 8, COL.tinta, 1, 'center');
+      [['DRON 1', COL.teal], ['DRON 2', COL.ambar]].forEach(([s, c], i) => {
+        const y = 22 + i * 10, k = ease.out((st - i * 0.3) / 1.2);
+        px.text(s, 72, y, c);
+        px.box(112, y, 52, 7, COL.gris); px.rect(113, y + 1, Math.round(50 * k), 5, c);
+        if (k > 0.95) px.text('100%', 168, y, COL.verde);
+      });
+      // tubo con una toma pegada (bien) y otra separada (la rechazada el 30-nov)
+      ART.pipe(px, 76, 150, 60);
+      ART.toma(px, 100, 60, t); ART.check(px, 96, 46, COL.verde);
+      const k = ease.out((st - 0.8) / 0.8), tx = lerp(146, 168, k);
+      ART.toma(px, tx, 60, t + 0.5);
+      if (k > 0.5) { px.line(151, 56, tx - 3, 56, COL.ambar, 2); ART.cross(px, 166, 44, COL.rojo); }
+      px.text('TOMAS PEGADAS AL TUBO', 128, 70, COL.ambar, 1, 'center');
+      px.text('PIEZAS DEL ESTANDAR', 128, 82, COL.tinta, 1, 'center');
+      px.text('ESTANDAR_29NOV.MD', 128, 92, COL.grisO, 1, 'center');
+    },
+    // 3. candado del crackhead: probarlo en R2022a
     (px, t, st) => {
       const x = 96, y = 14;
       px.panel(x, y, 40, 40, COL.panel, COL.naranja);
@@ -63,7 +84,7 @@
       px.text('R2025A', 106, 64, COL.gris); ART.check(px, 146, 64, COL.verde);
       px.text('R2022A', 106, 76, COL.ambar); px.text('?', 149, 76, Math.floor(t * 2) % 2 ? COL.rojo : COL.ambar);
     },
-    // 3. F0 = 15.7 N: que el MPC compense el downwash medido
+    // 4. F0 = 15.7 N: que el MPC compense el downwash medido
     (px, t, st) => {
       const cx = 104;
       ART.droneSide(px, cx, 12, t, COL.teal);
@@ -80,7 +101,7 @@
       px.text('CON MPC MANDANDO (OPC. 3)', 128, 86, COL.morado, 1, 'center');
       px.text('9C EN PAUSA: REHACER PRUEBAS', 128, 96, COL.gris, 1, 'center');
     },
-    // 4. cierre
+    // 5. cierre
     (px, t, st) => {
       const k = ease.out((st - 2.4) / 0.8);
       if (k > 0) {
@@ -94,28 +115,30 @@
   DECK.add({
     seccion: 'Cierre', titulo: 'Lo que sigue', layout: 'split',
     puntos: [
-      'Presentación final y reporte: la <b>rúbrica</b> la define el profesor y no está en el repo; hay que pedirla.',
-      'Para el reporte ya hay: <code>INFORME_VUELO_DUAL_29NOV.md</code>, la ficha del estándar, figuras y 2 videos.',
+      'Pedir al profesor la <b>rúbrica</b> del reporte y de la presentación final (no está en el repo).',
+      'Para el reporte: informes del 29 y del <span style="white-space:nowrap">30-nov</span>, ficha del estándar, figuras y 4 videos.',
       [1, 'Lab: copiar al repo el <code>.cal</code> del Team3 con su md5; hoy solo vive en la PC del lab.'],
-      [2, 'Lab: probar el candado del crackhead en MATLAB R2022a con el modelo real (solo se probó en R2025a).'],
-      [3, 'Propuesto: volar con el MPC mandando (opción 3) el binario con F0&nbsp;=&nbsp;15.7&nbsp;N y medir si R baja &lt; 0.10 m; en crackhead no cambia nada.'],
+      [2, 'Antes de volar: <b>rastreo al 100 %</b>, tomas pegadas al tubo y piezas del estándar.'],
+      [3, 'Lab: probar el candado del crackhead en MATLAB R2022a con el modelo real (solo se probó en R2025a).'],
+      [4, 'Propuesto: volar F0&nbsp;=&nbsp;15.7&nbsp;N con el MPC mandando (opción 3) y medir si R baja &lt; 0.10 m.'],
     ],
-    pasos: 4,
+    pasos: 5,
     leyendas: [
       'Reporte: la rúbrica la da el profesor; el material ya está en docs/',
       'Pendiente 1: el .cal del Team3 vive solo en la PC del laboratorio',
-      'Pendiente 2: el candado del switch se probó en R2025a; falta R2022a',
-      'Pendiente 3: F0 de 15.7 N, solo con el MPC mandando (opción 3)',
+      'Pendiente 2: rastreo al 100 %, tomas pegadas al tubo, piezas del estándar',
+      'Pendiente 3: el candado del switch se probó en R2025a; falta R2022a',
+      'Pendiente 4: F0 de 15.7 N, solo con el MPC mandando (opción 3)',
       'LAND ALL: R aterriza primero y luego E. DONE. ¡Gracias!',
     ],
-    notas: '<p>Para cerrar, lo que falta. La rúbrica de la presentación final y del reporte la pone el profesor; no está escrita en el repositorio, así que lo primero es pedirla y armar el reporte siguiéndola punto por punto. El material ya existe: el informe técnico del 29-nov, que dice ser la base del documento del proyecto, la ficha del estándar, las figuras de cada vuelo y los dos videos de la interfaz.</p><p>En el laboratorio quedan tres cosas. Copiar al repositorio la calibración del Team3 con su md5, porque hoy solo vive en la PC del lab y es lo más frágil del estándar. Probar el candado del crackhead en MATLAB R2022a con el modelo real, porque solo se probó en R2025a sobre una copia del switch.</p><p>Y, como experimento propuesto, volar el binario del MPC con F0 = 15.7 N, que está guardado fuera del repo, pero con el MPC mandando a bordo: opción 3, pasando MPC Mode a MPC ya en el aire, nunca al despegar. En crackhead el MPC solo calcula en sombra, así que el F0 no cambia nada. Antes hay que volver a correr las pruebas, porque la Etapa 9c, la misión MPC apilada, sigue en pausa. Gracias.</p>',
+    notas: '<p>Para cerrar, lo que falta. La rúbrica de la presentación final y del reporte la pone el profesor; no está escrita en el repositorio, así que lo primero es pedirla y armar el reporte siguiéndola punto por punto. El material ya existe: el informe técnico del 29-nov, que dice ser la base del documento del proyecto, el informe de los vuelos del 30-nov, la ficha del estándar, las figuras de cada vuelo y los cuatro videos de la interfaz.</p><p>En el laboratorio quedan varias cosas. Copiar al repositorio la calibración del Team3 con su md5, porque hoy solo vive en la PC del lab y es lo más frágil del estándar. Antes de cada vuelo, revisar en el piso que los dos drones se rastreen al 100 %: el 30-nov el dron 1 tuvo 26 y 33 cortes cortos, quizá porque el Equipo1 recalibró OptiTrack a las 18:30; si no se rastrean bien, usar la calibración más reciente. También poner las tomas pegadas al tubo, porque el 30-nov una quedó a 0.25 a 0.33 m y se rechazó, y repetir la colocación de piezas del estándar, porque con otra colocación el crackhead volvió a apilarse. Probar el candado del crackhead en MATLAB R2022a con el modelo real, porque solo se probó en R2025a sobre una copia del switch.</p><p>Y, como experimento propuesto, volar el binario del MPC con F0 = 15.7 N, que está guardado fuera del repo, pero con el MPC mandando a bordo: opción 3, pasando MPC Mode a MPC ya en el aire, nunca al despegar. En crackhead el MPC solo calcula en sombra, así que el F0 no cambia nada. Antes hay que volver a correr las pruebas, porque la Etapa 9c, la misión MPC apilada, sigue en pausa. Gracias.</p>',
     escena(px, t, paso, st) {
       px.clear(COL.noche); px.stars(t, 40, 7);
       px.rect(0, PISO, 256, 26, COL.piso); px.rect(0, PISO, 256, 1, COL.linea);
       ART.pipe(px, 0, 256, PISO + 10);
       for (const [hx, c, s] of [[H1, COL.teal, 'H1'], [H2, COL.ambar, 'H2']]) { px.rect(hx - 8, PISO, 17, 2, c); px.text(s, hx + 12, PISO + 2, c); }
       // los dos drones esperan en hover sobre su home; en el ultimo paso aterrizan (R primero, luego E)
-      const kR = paso >= 4 ? ease.inout(st / 1.2) : 0, kE = paso >= 4 ? ease.inout((st - 1.0) / 1.4) : 0;
+      const kR = paso >= 5 ? ease.inout(st / 1.2) : 0, kE = paso >= 5 ? ease.inout((st - 1.0) / 1.4) : 0;
       const yR = lerp(ZR, PISO - 6, kR) + (kR ? 0 : Math.sin(t * 2.2) * 1.5);
       const yE = lerp(ZE, PISO - 6, kE) + (kE ? 0 : Math.sin(t * 1.8) * 1.5);
       ART.droneSide(px, H2, yR, kR >= 1 ? 0 : t + 0.3, COL.ambar, { label: 'R', labelColor: COL.ambar });

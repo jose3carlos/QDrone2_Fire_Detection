@@ -6,11 +6,16 @@ function M = qd2_sim_apilado(op)
 %   op.modo_bajo: 2 = MPC (por defecto), 1 = PID original.
 %   op.usar_ff, op.usar_obs: banderas del MPC del dron de abajo.
 %   op.dw_factor: downwash real / modelo (desajuste de modelo).
+%   op.dw_planta: struct del modelo de downwash de la PLANTA (por defecto
+%               p.dw); se le aplica dw_factor igual.
+%   op.mpc    : struct con campos de p.mpc a sobrescribir en el dron de abajo
+%               (por defecto ninguno).
 %   M.err_max : max |z - z_bajo| del dron de abajo mientras E está a
 %               menos de 0.6 m en horizontal; M.err_rms igual en RMS.
 if nargin < 1, op = struct(); end
 d = struct('modo_bajo', 2, 'usar_ff', 1, 'usar_obs', 1, 'dw_factor', 1.3, ...
-    'z_bajo', 0.5, 'z_alto', 1.5, 't_encima', 6, 'seed', 3, 'dt', 0.02);
+    'z_bajo', 0.5, 'z_alto', 1.5, 't_encima', 6, 'seed', 3, 'dt', 0.02, ...
+    'dw_planta', [], 'mpc', struct());
 f = fieldnames(d);
 for i = 1:numel(f)
     if ~isfield(op, f{i}), op.(f{i}) = d.(f{i}); end
@@ -18,7 +23,14 @@ end
 rng(op.seed);
 p = qd2_params();
 pb = p; pb.mpc.usar_ff = op.usar_ff; pb.mpc.usar_obs = op.usar_obs;
-dwr = p.dw; dwr.F0 = p.dw.F0*op.dw_factor;
+fm = fieldnames(op.mpc);
+for i = 1:numel(fm), pb.mpc.(fm{i}) = op.mpc.(fm{i}); end
+if isempty(op.dw_planta)
+    dwr = p.dw;
+else
+    dwr = op.dw_planta;
+end
+dwr.F0 = dwr.F0*op.dw_factor;
 dt = op.dt;
 % ya en hover
 X = zeros(10,2);
@@ -59,6 +71,7 @@ for k = 1:n
         [F, sg] = qd2_downwash(X(1:3,i), X(1:3,o), dwr);
         X(:,i) = qd2_quad_plant(X(:,i), u, F + sg.*randn(3,1), dt, p.planta);
         if i == 1
+            M.T(k) = u(1);
             M.F(k) = F(3);
             M.dhat(k) = ob(1).mst.d_hat;
         end
@@ -73,5 +86,7 @@ M.err_max = max(abs(e));
 M.err_rms = sqrt(mean(e.^2));
 M.F_min = min(M.F);
 M.dz_min = min(M.dz(v));
+M.t_sat = dt*sum(M.T(v) >= pb.mpc.T_max - 1e-6);
+M.T_max_cmd = max(M.T(v));
 M.estable = all(isfinite(M.z)) && max(abs(M.z - op.z_bajo)) < 0.5;
 end

@@ -24,4 +24,10 @@ mst.b_att_hat  = [0 0];   % sesgo de actitud estimado [th_x th_y] (rad): medida 
 mst.att_aplicado = [0 0]; % primer orden de los comandos MANDADOS (con la corrección del sesgo)
 mst.fase_desp = -1;       % fase de despegue (dic-2026): -1 sin decidir, 1 activa, 0 terminada
 mst.t_desp    = 0;        % s dentro de la fase de despegue
+mst.u_buf     = zeros(10,2); % comandos [th_x th_y] MANDADOS (usar_retardo, dic-2026):
+                          % fila j = el de hace j pasos; tamaño fijo = n_retardo máximo
+mst.vr_init   = 0;        % velocidad de la referencia (usar_vref): 0 = sin ref previo
+mst.vr_ref    = [0 0 0];  % último ref [x y z] DISTINTO recibido (m)
+mst.vr_n      = 0;        % ciclos desde ese cambio
+mst.vr_v      = [0 0 0];  % v_r estimada [vx vy vz] (m/s, marco mundo)
 end

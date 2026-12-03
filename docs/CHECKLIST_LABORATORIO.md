@@ -312,9 +312,14 @@ Después de cada vuelo MPC: en `saved_data/QD2_MissionCtrl_Dual_MPC/log_<fecha>_
 - [ ] Primera prueba: **un solo dron**, Command Source = 1 (manual), el dron puesto en **(0, 0)** (en manual la consigna es la Default Position (0, 0, 1), no el punto de armado), batería ≥ 15.5 V.
 - [ ] Con el dron en el piso y desarmado: `MPC Mode` → **MPC** en Simulink. Arm → Takeoff, **con la mano en el switch**: si oscila o se inclina feo cerca del piso, `MPC Mode` → PID Backup; si no se recupera, Takeoff/Land abajo.
 - [ ] Hover 30 s y aterrizar con Takeoff/Land. En `…RespuestaMPC.mat`: `mpc_status` = **0 desde FSM 4** (si sale 4, despegó el PID). Anotar el pitch y roll máximos en los primeros 0.7 s ______° (simulación: ~6.5–8°, contra 25–30° del PID) y el deslizamiento ______ m.
+- [ ] (MPC final, 3-dic) En el hover, la actitud pico a pico ______° (debe ser **< 2°**; simulación ~1°). Si oscila, el retardo real está en la pose y no en la actitud: aterrizar y no seguir con este binario (perillas `n_retardo` / `usar_retardo` en `qd2_mpc_build`, HALLAZGOS 3-dic).
 - [ ] Solo si salió limpio: el otro dron solo, y después los dos en misión (9b) despegando en MPC.
 
 **SEGUIR si:** inclinación < 15° cerca del piso, sin oscilación creciente, sin FSM 7. **NO SEGUIR si:** oscila al despegar: volver a despegar en PID Backup (opción 3 con el switch en PID Backup) y anotar.
+
+9f. **Apilados con el MPC final** (3-dic, mismo binario de 9e; solo si 9e y 9b salieron limpios): repetir **9c** y **9d**. Con este binario el escape del dron sano pasa las 4 pruebas de falla apilada en simulación (dh al cruzarse 1.0-1.4 m contra 0.48 m), así que la pausa de 9c no aplica a él; **sigue aplicando al crackhead**.
+- [ ] Antes de volar, comprobar en la estación que el punto de apilado deja ≥ 0.5 m hasta la pared en la dirección de escape (el freno a bordo usa ±1.20 m; si se pierde el dato del otro dron a mitad del escape, en simulación se pasa hasta 0.18 m: HALLAZGOS 3-dic, revisión adversarial).
+- [ ] Δz mín ______ m, hundimiento del de abajo ______ m, inclinación máxima en cualquier escape ______° (simulación: ≤ 14°, la cota).
 
 ## Etapa 10. Cierre — 15 min
 

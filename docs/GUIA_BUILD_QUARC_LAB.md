@@ -254,7 +254,7 @@ get_param(bdroot, 'SystemTargetFile')              % quarc_linux_qdrone2.tlc
   - Alerta 10 = protocolo incorrecto: binario PID con tierra MPC, o dron y tierra de construcciones distintas.
 
 ### 2.5b Binario MPC con fase de despegue (dic-2026), sin pisar el del crackhead
-El binario de `binarios_dron\QD2_DroneStack_MPC.rt-linux_qdrone2` (md5 `3ca89ed2…`) es el del **estándar crackhead** (ESTANDAR_29NOV.md): **no lo recompiles ni lo sobrescribas**. Los cambios de diciembre en `simulink_qdrone2/lib` (fase de despegue, downwash medido en el feedforward, tope de `d_hat` a 10 m/s²; ver HALLAZGOS 1-dic) van en un binario **aparte**, con el mismo nombre de archivo pero en la subcarpeta `binarios_dron\mpc_despegue`. Lo usa solo la opción **3) MPC a bordo** de `INICIAR_DUAL.bat`; la opción 2 sigue con el del estándar.
+El binario de `binarios_dron\QD2_DroneStack_MPC.rt-linux_qdrone2` (md5 `3ca89ed2…`) es el del **estándar crackhead** (ESTANDAR_29NOV.md): **no lo recompiles ni lo sobrescribas**. Los cambios de diciembre en `simulink_qdrone2/lib` (fase de despegue, downwash medido en el feedforward, tope de `d_hat` a 10 m/s²; ver HALLAZGOS 1-dic) van en un binario **aparte**, con el mismo nombre de archivo pero en la subcarpeta `binarios_dron\mpc_despegue`. Desde el 3-dic la librería trae además el **MPC final** (velocidad de referencia, compensación del retardo de 0.10 s y freno antes de la pared; HALLAZGOS 3-dic): el binario que se compile aquí ya lo incluye. Lo usa solo la opción **3) MPC a bordo** de `INICIAR_DUAL.bat`; la opción 2 sigue con el del estándar.
 - El `.slx` no cambia: el bloque MPC a bordo llama a `qd2_params` / `qd2_mpc_*` de `simulink_qdrone2/lib` al compilar, así que basta con tener la librería nueva en el path.
 - Es la opción C de §2.5, pero con la carpeta actual en `mpc_despegue` (QUARC deja el ejecutable en la carpeta actual):
   ```matlab
@@ -265,6 +265,7 @@ El binario de `binarios_dron\QD2_DroneStack_MPC.rt-linux_qdrone2` (md5 `3ca89ed2
   set_param('QD2_DroneStack_MPC', 'ExtModeMexArgs', [a ',''tcpip://192.0.2.1:17000''']);   % 192.0.2.1: no existe
   qc_get_target_uri('QD2_DroneStack_MPC')      % debe decir tcpip://192.0.2.1:17000; si no, NO compiles
   p = qd2_params(); [p.mpc.usar_despegue p.mpc.d_max p.mpc.dw.F0]   % debe dar 1 10 14 (librería nueva)
+  [p.mpc.usar_vref p.mpc.usar_vref_frena p.mpc.usar_retardo p.mpc.n_retardo]   % debe dar 1 1 1 5 (MPC final, 3-dic)
   qc_build_model('QD2_DroneStack_MPC')
   close_system('QD2_DroneStack_MPC', 0)        % sin guardar
   ```

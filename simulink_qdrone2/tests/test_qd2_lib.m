@@ -266,6 +266,16 @@ rng(7);
 % exactitud de FISTA contra quadprog (si está disponible)
 hay_qp = ~isempty(which('quadprog')) && license('test', 'Optimization_Toolbox');
 err_max = 0;
+% dic-2026 (p.mpc.usar_retardo = 1): el MPC resuelve el QP de los pesos *_r
+% (Hxy_r, Fxy_r) desde el estado PREDICHO n_retardo pasos con los comandos ya
+% mandados; en la primera llamada el buffer arranca neutro (= la actitud
+% medida x0(3)) y th_ss = 0. La comparación con el QP de siempre (Hxy, Fxy
+% desde x0) se mantiene, igual que antes, con usar_retardo = 0 (pa).
+pa = p; pa.mpc.usar_retardo = 0;
+ret_on = isfield(m, 'usar_retardo') && m.usar_retardo > 0.5;
+% Misma tolerancia que el QP de siempre (medido: 2.3e-5 rad con Qxy_r [3 1.5 10]).
+TOL_QP_R = 1e-4;
+err_max_r = 0;
 for k = 1:20
     x0 = [2*randn; randn; 0.2*randn];
     % dic-2026: z = 1 m (en el aire). Con z = 0 el MPC arranca en la fase de
@@ -280,14 +290,29 @@ for k = 1:20
     us = qd2_mpc_position(xs, [0;0;1;0], nan(6,1), p, qd2_mpc_init(p));
     tc.verifyLessThanOrEqual(max(abs(us(2:3))), min(m.att_max, m.att_max_desp) + 1e-12);
     if hay_qp
+        [~, msa] = qd2_mpc_position(xe, [0;0;1;0], nan(6,1), pa, qd2_mpc_init(pa));
         f = m.Fxy*x0;
         Uq = quadprog(m.Hxy, f, [], [], [], [], -m.att_max*ones(N,1), m.att_max*ones(N,1), [], ...
             optimoptions('quadprog', 'Display', 'off', 'OptimalityTolerance', 1e-12, 'ConstraintTolerance', 1e-12));
-        err_max = max(err_max, max(abs(ms.Ux - Uq)));
+        err_max = max(err_max, max(abs(msa.Ux - Uq)));
+        if ret_on
+            nd = min(max(round(m.n_retardo), 0), size(ms.u_buf, 1));
+            xp = x0;
+            for j = 1:nd
+                xp = m.Axy*xp + m.Bxy*x0(3);
+            end
+            Uq = quadprog(m.Hxy_r, m.Fxy_r*xp, [], [], [], [], -m.att_max*ones(N,1), m.att_max*ones(N,1), [], ...
+                optimoptions('quadprog', 'Display', 'off', 'OptimalityTolerance', 1e-12, 'ConstraintTolerance', 1e-12));
+            err_max_r = max(err_max_r, max(abs(ms.Ux - Uq)));
+        end
     end
 end
 if hay_qp
     tc.verifyLessThan(err_max, 1e-4);
+    if ret_on
+        tc.verifyLessThan(err_max_r, TOL_QP_R);
+        fprintf('  FISTA vs quadprog: QP de siempre %.2e rad, QP *_r (predicho) %.2e rad\n', err_max, err_max_r);
+    end
 end
 % cotas de empuje y status con entrada inválida
 ms = qd2_mpc_init(p);
@@ -2460,6 +2485,13 @@ m.obs_l1 = 2 - 2*lam0;
 m.obs_l2 = (lam0^2 - 1 + m.obs_l1)/m.Ts;
 m.d_max = 6.0;
 m.dw = p.dw;
+% 3-dic-2026: MPC final (velocidad de referencia, freno, predictor del
+% retardo y tubo del chorro) apagado: con las cuatro en 0 la cuenta es bit
+% a bit la de antes.
+m.usar_vref = 0;
+m.usar_vref_frena = 0;
+m.usar_retardo = 0;
+m.usar_tubo_dw = 0;
 p.mpc = m;
 end
 

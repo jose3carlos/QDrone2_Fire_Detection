@@ -62,6 +62,40 @@ Q  = diag(Qxy);
 P  = riccati_d(Ad, Bd, Q, Rxy);
 [Hxy, Fxy] = condensar(Ad, Bd, Q, P, Rxy, Rdxy, N);
 Kxy = (Rxy + Bd'*P*Bd) \ (Bd'*P*Ad);   % LQR equivalente (referencia)
+% Compensación del retardo de actitud (usar_retardo, dic-2026): mismo modelo
+% [p v th] y mismo tamaño de QP, resuelto desde el estado PREDICHO n_retardo
+% pasos adelante con los comandos ya mandados (predictor de Smith; equivale
+% al modelo aumentado con el retardo, cuyo costo de los primeros n_retardo
+% pasos no depende de U). Pesos *_r (reajuste final, dic-2026): el ajuste
+% anterior (Qxy_r [8 1.5 10], Rdxy_r 150, observador xy 4 rad/s, sesgo
+% 1.5 s; LQR eq. [0.83 0.66 0.84]) solo era robusto con TODO el retardo en
+% la actitud; con parte en la pose/velocidad medidas (la pose llega por
+% WiFi: HALLAZGOS 23-nov, ping de 2 a 120 ms en el dron 2) entraba en ciclo
+% límite (retardo 0.10 s actitud + 0.10 s pose: 28 deg pico a pico). Barrido
+% no lineal (qd2_quad_plant 2 ms, retardo de actitud Da 0-0.30 s, de pose Dp
+% 0-0.15 s, tau 0.09-0.165 s, escape apilado con jitter de ref) con
+% estos pesos (LQR eq. [0.51 0.56 0.78]) y el observador y el sesgo de
+% siempre:
+% (entre paréntesis, los pesos de arriba sin compensación, que son los de hoy):
+%   Da 0.10 + Dp 0.10: sobrepaso 7-9 por ciento, 2 deg p-p (50-160, 13-28 deg)
+%   Da 0.30:           sobrepaso 3-8 por ciento (47-66, ciclo límite)
+%   Da 0 + Dp 0.15:    sobrepaso 26 por ciento, 4.7 deg p-p (42, 10 deg)
+%   nominal (Da 0.10, Dp 0.03): escalón de 0.5 m asentado en 2.2 s (3.2 s)
+% A cambio, el pico con una perturbación de 0.5 m/s^2 es ~0.13-0.14 m
+% (0.11-0.12 m) y con un sesgo de 2 deg 0.082 m (0.068 m).
+% Solo se usan con usar_retardo = 1.
+Qxy_r  = [3 1.5 10];  % [pos vel ang]  (antes [8 1.5 10])
+Rxy_r  = 10;
+Rdxy_r = 80;          % (antes 150)
+Pr = riccati_d(Ad, Bd, diag(Qxy_r), Rxy_r);
+[Hxy_r, Fxy_r] = condensar(Ad, Bd, diag(Qxy_r), Pr, Rxy_r, Rdxy_r, N);
+% Observador xy y filtro del sesgo con retardo compensado: los mismos que sin
+% él (2 rad/s y 3 s). Con 4 rad/s / 1.5 s (ajuste anterior) el lazo era
+% mucho menos robusto al retardo de la pose.
+w_obs_xy_r = 2.0;
+lamxr = exp(-w_obs_xy_r*Ts);
+l1xr  = 2 - 2*lamxr;
+l2xr  = (lamxr^2 - 1 + l1xr)/Ts;
 
 % ---------------- Eje vertical -------------------------------------------
 Acz = [0 1; 0 0];
@@ -104,6 +138,31 @@ m.dw.l_dec     = 1.0;    % m
 m.dw.dz_max    = 3.0;    % m
 m.dw.ruido_rel = 0.30;   % (no lo usa el controlador; qd2_downwash lo pide)
 m.dw.ruido_xy  = 0.15;
+% Tubo conforme de downwash (usar_tubo_dw, dic-2026). Margen de empuje
+% calibrado con los mismos 4 vuelos apilados: residuo s = |F_medida -
+% F_modelo(m.dw)| y cuantil conforme por bloques de 0.5 s (split conformal,
+% Mondrian por r/sigma, alpha = 0.10), muestras con T < 22 N (el episodio de
+% vuelo_060324 con T > 22 N no es intercambiable con los demás: con él, el
+% cuantil de r < 0.2 m sube a 9.4-9.5 N).
+% Cobertura leave-one-flight-out 91-100 % por vuelo en esas muestras.
+% Con usar_tubo_dw = 1, en los pasos k >= tubo_k0 del horizonte donde el
+% chorro predicho está activo (0 < dz <= dz_max, r < cp_bins(end)*sigma) las
+% cotas de empuje del QP de z se estrechan en
+%   delta_k = cp_q(bin de r_k/sigma) + cp_kappa*|dF/dr|(r_k,dz_k)*(k-1)*Ts,
+% acotado a tubo_delta_max. Si el estrechamiento cruzara las cotas se deja
+% la cota nominal de ese paso.
+% Queda en 0 (dic-2026): en simulación la cota de empuje casi nunca está
+% activa en el plan y el hundimiento no cambia de forma medible (con
+% ráfagas, +-0.003 m; 4/40 contra 5/40 caídas en el caso límite). Se deja
+% el código y la tabla medida para usarla, p. ej., como umbral de alarma.
+% usar_tubo_dw = 0: la cuenta es exactamente la de antes.
+m.usar_tubo_dw   = 0;
+m.cp_alpha       = 0.10;
+m.cp_bins        = [0 0.5 1 2 3];        % r/sigma (bordes; último = fin del chorro)
+m.cp_q           = [1.70 1.54 1.20 0.83]; % N, cuantil conforme por bin
+m.cp_kappa       = 0.135;                % m/s
+m.tubo_k0        = 2;    % primer paso estrechado (1 = también el que se aplica)
+m.tubo_delta_max = 4.0;  % N
 m.usar_obs = 1;        % observador de perturbación (offset-free)
 m.w_obs_xy  = w_obs_xy;
 m.obs_xy_l1 = l1xy;
@@ -134,6 +193,67 @@ m.att_max_desp  = 0.20;  % rad (~11.5 deg)
 m.d_max_desp    = 3.0;   % m/s^2: si el dron queda atorado en el piso, d_hat
                          % no lleva el empuje hasta el tope (con 10: ~30 N)
 m.T_hover_medido = 13.9; % N
+% Seguimiento de la VELOCIDAD de la referencia (usar_vref, dic-2026). Con el
+% estado [p - r; v; th] una consigna que avanza a v_r (rampa del rate limiter
+% de tierra) se ve como "estoy adelante de algo quieto": el término de
+% velocidad frena al dron (atraso estacionario g_v/g_p ~ 1.6 s * v_r: 0.53 m a
+% 1/3 m/s; en el escape a 1.5 m/s el dron solo llegaba a ~0.54 m/s). Con v_r
+% constante el error [p - r; v - v_r; th] tiene EXACTAMENTE el mismo modelo
+% LTI, así que basta restar v_r estimada (mismas matrices Hxy/Fxy, y con
+% usar_retardo el predictor propaga ese mismo error).
+% v_r se estima a bordo de los valores sucesivos de ref (no hay otra fuente):
+%  - por WiFi el ref puede REPETIRSE 1-3 ciclos y luego saltar: v se mide como
+%    (cambio)/(ciclos desde el último cambio) y se retiene vref_n_ret ciclos
+%    sin cambio; después decae a 0 con vref_tau (la consigna se detuvo);
+%  - un cambio con velocidad aparente > vref_salto (cambio de waypoint sin
+%    rate limiter, tierra desarmada, re-arranque) es un SALTO: v_r = 0;
+%  - |v_r| xy acotada a vref_max; ref NaN o qd2_mpc_init reinician todo;
+%  - en la fase de despegue no se usa (se sigue estimando).
+% vref_extrap = 1: mientras el ref está repetido se extrapola con v_r (hasta
+% vref_n_extrap ciclos) para que el error de posición no dé escalones por jitter.
+% usar_vref_z: lo mismo en z (tierra limita z a 1/6 m/s). Queda en 0: aporta
+% poco y en AUTOLAND la rampa de bajada daría v_r < 0 hasta tocar el piso.
+% usar_vref = 0: la cuenta es exactamente la de antes.
+m.usar_vref    = 1;
+m.usar_vref_z  = 0;
+m.vref_extrap  = 1;
+m.vref_max     = 1.6;    % m/s, cota de |v_r| xy (escape: 1.5 m/s)
+m.vref_max_z   = 0.5;    % m/s
+m.vref_salto   = 2.5;    % m/s aparentes POR EJE: un cambio xy > vref_salto*Ts*(n + vref_n_lag)
+                         % (n = ciclos desde el cambio anterior) es un salto
+m.vref_n_lag   = 2;      % paquetes de atraso tolerados con la consigna en movimiento: si el
+                         % flujo se atrasa y se pone al día llegan 2-3 incrementos en un ciclo
+                         % (a 1.5 m/s: 3 m/s aparentes por eje; con 0 el escape perdía v_r).
+                         % Un salto en el sentido de v_r (puesta al día más larga) retiene v_r
+m.vref_salto_z = 1.0;    % m/s aparentes z
+m.vref_n_ret   = 5;      % ciclos sin cambio que se atribuyen a jitter (v_r se retiene;
+                         % con 3, jitter 30 % + retardo 0.1 s bajaba el escape a 0.90 m)
+m.vref_n_extrap = 3;     % ciclos máximos de extrapolación del ref repetido
+m.vref_tau     = 0.06;   % s, filtro de v_r y decaimiento al detenerse
+m.vref_eps     = 1e-6;   % m, cambio mínimo de ref que cuenta como paquete nuevo
+m.vref_v_mov   = 0.05;   % m/s: con |v_r| menor la consigna se considera quieta
+% Fracción de v_r que se usa, según |v_r|: vref_k_lento hasta vref_v_lento,
+% sube lineal hasta 1 en vref_v_rapido. Con vref_k_lento = 0 la misión
+% normal (1/3 m/s) no usa v_r y solo el escape (1.5 m/s) sigue la rampa.
+% Con 1 la sigue también a 1/3 m/s: la misión dura ~la mitad (sin atraso de
+% 0.5 m), pero el explorador ya no se detiene en los waypoints y pasa sobre
+% R en < 1 s (las pruebas test_falla_R/E_apilado, que inyectan la falla
+% tras 1 s apilados, dejan de poder inyectarla).
+m.vref_k_lento  = 0;
+m.vref_v_lento  = 0.5;   % m/s (misión normal: 1/3 m/s)
+m.vref_v_rapido = 1.0;   % m/s (escape: p.falla_rate_xy = 1.5 m/s)
+% Freno de v_r cerca del borde (usar_vref_frena, dic-2026). Con kv = 1 el dron
+% llega a donde se detiene la rampa de tierra a ~1.5 m/s  (sin compensar: llega con
+% ~1.6 s*v de atraso) y necesita ~0.45 m para frenar con att_max: en el
+% escape hacia el recorte (1.35) cruzaba la pared de 1.5 m. Por eje se usa
+% |v_r| <= sqrt(2*vref_a_frena*dist), dist = del ref al borde de las
+% consignas (qd2_limites_xy(p) a bordo: +-1.35) estrechado vref_frena_margen
+% (+-1.2: cubre las envolventes de config/estacion_dual.json, que a bordo
+% no se conocen). Solo acota la v_r USADA; lejos del borde no cambia nada.
+% usar_vref_frena = 0 (o usar_vref = 0): la cuenta es la de antes.
+m.usar_vref_frena   = 1;
+m.vref_a_frena      = 0.75;  % m/s^2 (frenado real con att_max ~2.5 m/s^2, menos retardo y atraso)
+m.vref_frena_margen = 0.15;  % m
 m.masa = masa;
 m.g    = g;
 m.T_trim = p.T_trim;
@@ -141,6 +261,21 @@ m.Axy = Ad;  m.Bxy = Bd;  m.Pxy = P;
 m.Hxy = Hxy; m.Fxy = Fxy;
 m.Lxy = lambda_max(Hxy);
 m.Kxy = Kxy;
+% Compensación de retardo de actitud (dic-2026). usar_retardo = 0: la cuenta
+% es exactamente la de antes (no se leen los campos de abajo).
+% n_retardo: retardo puro identificado (~0.10 s = 5 pasos), entero en
+% [0, 10] (10 = tamaño de mst.u_buf en qd2_mpc_init).
+% La bandera va AQUÍ (no en qd2_params) porque chart_225 reconstruye p.mpc
+% con qd2_mpc_build(b) cuando el Drone Weight no es el de qd2_params.
+m.usar_retardo = 1;
+m.n_retardo    = 5;
+m.Qxy_r  = Qxy_r;  m.Rxy_r = Rxy_r;  m.Rdxy_r = Rdxy_r;
+m.Hxy_r  = Hxy_r;  m.Fxy_r = Fxy_r;
+m.Lxy_r  = lambda_max(Hxy_r);
+m.w_obs_xy_r  = w_obs_xy_r;
+m.obs_xy_l1_r = l1xr;
+m.obs_xy_l2_r = l2xr;
+m.tau_bias_att_r = 3.0;  % s (antes 1.5)
 m.Az = Adz;  m.Bz = Bdz;  m.Pz = Pz;
 m.Hz = Hz;   m.Fz = Fz;
 m.Lz = lambda_max(Hz);

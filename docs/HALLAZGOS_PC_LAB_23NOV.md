@@ -539,3 +539,49 @@ Cambios en `simulink_qdrone2/lib` (todo dentro de `p.mpc`, que solo usa el MPC a
 - **Límite del modelo:** no tiene contacto de patas al inclinarse cerca del piso (en `vuelo_031346` se midieron 33° con el comando acotado a 20°), y su PID no reproduce el volteo de `vuelo_051253`. Por eso el primer vuelo es un solo dron en manual (CHECKLIST Etapa 9e).
 
 **Crackhead intacto:** su binario (`binarios_dron\QD2_DroneStack_MPC.rt-linux_qdrone2`, md5 `3ca89ed2…`) no se recompila. El nuevo se compila aparte en `binarios_dron\mpc_despegue` (GUIA_BUILD_QUARC_LAB §2.5b) y solo lo usa la opción 3 de `INICIAR_DUAL.bat`; si no existe, la opción 3 sigue como antes (despegue en PID Backup). La opción 2 nunca lo toca.
+
+### 3-dic: MPC final (velocidad de referencia, compensación del retardo y freno en la pared; librería, sin volar)
+
+Objetivo: que el MPC a bordo pase las 4 pruebas de falla apilada que fallan desde el reajuste del 29-nov, sin tocar el PID original ni el crackhead. Todo vive en `lib/qd2_mpc_position.m`, `qd2_mpc_build.m` y `qd2_mpc_init.m`, detrás de banderas de `p.mpc` definidas **dentro de `qd2_mpc_build`** (así sobreviven al rebuild por masa del chart_225). No cambian la firma, los códigos de status, el `.slx`, la tierra, `qd2_mission_step` ni el PID.
+
+**Por qué fallaba el escape.** Cuando cae E, su empuje baja a 1.75 N/s y llega a la altura de R en ~1.5 s. R solo se había alejado 0.48 m (pide 0.90). La consigna de escape avanza a 1.5 m/s (rate limiter de tierra), pero el MPC la seguía como si estuviera quieta: con el término de velocidad suave el dron se quedaba ~1.6 s atrás (ganancia g_v/g_p = 1.604 s) y no pasaba de 0.54 m/s. Subir el rate limiter o mandar un escalón no alcanza (0.56-0.62 m); seguir la **velocidad** de la consigna sí.
+
+**Cambios (banderas por defecto):**
+1. `usar_vref = 1`: estimador a bordo de la velocidad de la referencia (`estimar_vref`, por eje, robusto a paquetes repetidos o atrasados de WiFi: `vref_n_lag = 2`, `vref_salto = 2.5` m/s por eje, `vref_max = 1.6` m/s) y estado de error `[p − r; v − v_r; θ]` en el QP (el término F2 del seminario). Por debajo de 0.5 m/s no se usa (`vref_k_lento = 0`): la misión normal a 1/3 m/s queda igual que antes en ese aspecto; en el escape a 1.5 m/s se usa completa. `usar_vref_z = 0`.
+2. `usar_vref_frena = 1`: la v_r que se usa queda acotada por eje a `sqrt(2·0.75·dist)`, con `dist` al borde `qd2_limites_xy` estrechado 0.15 m (±1.20 m), para que siempre pueda frenar antes de la pared. Sin esto, el escape se pasaba hasta 0.33 m de la pared de 1.5 m (8-21 de 81 posiciones de apilado).
+3. `usar_retardo = 1`: predictor de Smith de `n_retardo = 5` pasos (0.10 s, el retardo de actitud medido) con un buffer de los comandos enviados (`mst.u_buf`, 10×2), y pesos horizontales reajustados para ser robustos también a retardo en la **pose**: `Qxy_r = [3 1.5 10]`, `Rxy_r = 10`, `Rdxy_r = 80`, observador xy 2 rad/s, sesgo de actitud 3 s.
+4. `usar_tubo_dw = 0`: margen conformal del chorro (Mondrian split-conformal, α = 0.10, calibrado con los 4 vuelos apilados) programado pero **apagado**: en simulación no dio mejora medible y su cobertura entre vuelos baja a 52-79 % cuando cambia el régimen (episodio T > 22 N de 0603). Queda como resultado negativo.
+
+**Simulación** (planta no lineal, retardo puro de actitud 0-0.20 s, jitter de WiFi 30 %; "HEAD" = banderas en 0):
+
+| | HEAD | Final |
+|---|---|---|
+| Escape, cae E: dh al cruzarse (umbral 0.90 m), retardo 0 / 0.10 / 0.20 s | 0.478 / 0.496 / 0.566 m | **1.328 / 1.434 / 1.422 m** |
+| Ídem con jitter (peor de 4 semillas) | 0.45-0.60 m | **≥ 0.985 m** |
+| Tiempo hasta separarse ≥ 0.90 m | 3.0 s | **1.0 s** |
+| Escape: cruces de la pared de 1.5 m (81 posiciones × 4 casos) | 0 | **0** (el más cercano a −0.18 m) |
+| Escalón 0.5 / 1.0 m: asentamiento | 3.2 / 4.0 s | **2.3 / 2.7 s** |
+| Hover en misión: rms | 0.020-0.023 m | **0.006-0.008 m** |
+| Margen de retardo de actitud (τ 0.12) | 0.25 s | **0.34 s** |
+| Retardo 0.10 s en actitud + 0.10 s en pose: sobrepaso / actitud pico a pico | 50 % / 12.6° | **7.5 % / 1.9°** |
+| Cambio PIV→MPC con retardo 0.20 s: oscilación | 4.2-5.1° | **0.5-0.6°** |
+| Misión MPC completa | ~120 s | ~106 s |
+| **Costo:** perturbación lateral 0.5 m/s², error máximo | 0.11 m | 0.13 m |
+
+- En el escape el dron sano trabaja en la cota de inclinación (0.25 rad ≈ 14°): es la primera vez que el MPC real llegaría a ella.
+- **Equivalencia:** con `usar_vref = usar_vref_frena = usar_retardo = usar_tubo_dw = 0`, bit a bit igual a HEAD (115 000 pasos en 5 variantes de `p.mpc`, 2 lazos duales, réplica del chart_225 con rebuild por masa 13.9/14.754 N). Codegen de la réplica (MATLAB Coder R2025a, MEX y lib C): OK, MEX contra MATLAB ≤ 3.6e-15. **No se probó en R2022a/QUARC.**
+- **Pruebas:** `test_mpc_unitario` conserva la comparación FISTA contra quadprog del QP de siempre (con `usar_retardo = 0`) y agrega la del QP que de verdad se resuelve (`Hxy_r` desde el estado predicho), las dos con tolerancia 1e-4 (errores 4.2e-6 y 2.3e-5 rad). `mpc_como_29nov` apaga además las cuatro banderas nuevas, así que las comparaciones bit a bit contra `b65603f` y `eabc19e` siguen iguales. Suite en el repo (R2025a, sin las 7 que compilan o abren `.slx`): **63/63** (en HEAD fallan las 4 de falla apilada). Pasan de FALLA a PASA `test_falla_E_apilado` (dh al cruzar 0.478 → 1.328 m), `test_falla_landing_apilado` (1.362 m), `test_falla_enlace_perdido` (0.529 → 1.352 m) y `test_trk_dual_mpc_apilado` (0.580 → 1.624 m). En `abort v2` el dh mínimo en el aire baja de 0.334 a 0.157 m: la misión es más rápida y el ABORT llega con los drones en otro punto. Es el v2 apilado por diseño (Δz ≈ 1 m), y la prueba pasa.
+- **Preflight:** como el 1-dic, cambiar `qd2_mpc_build.m` hace que `preflight_lab.py` pida recompilar los modelos de tierra con sello. Es esperado: el lanzador recompila la tierra en cada arranque y la tierra no lee `p.mpc` (lazos duales con banderas en 0 idénticos). El binario del crackhead no cambia.
+- **Riesgos:** todo es simulación. El predictor supone que el retardo está entre el comando y la actitud; con 0.15 s de retardo en la pose da 26 % de sobrepaso y 4.7° pico a pico. Perillas, en `qd2_mpc_build` (requieren recompilar el binario): `n_retardo`, `usar_retardo`, `usar_vref_frena`/`vref_a_frena`, `vref_n_lag`.
+
+**Binario:** se compila como el del 1-dic, en `binarios_dron\mpc_despegue` (GUIA_BUILD_QUARC_LAB §2.5b): incluye la fase de despegue y todo lo de arriba. Lo usa solo la opción 3 de `INICIAR_DUAL.bat`. El del crackhead (`3ca89ed2…`) y el PID original no se recompilan. Primer vuelo: CHECKLIST Etapa 9e (un dron, hover y escalón chico), después 9f (apilados).
+
+### 3-dic: revisión adversarial del MPC final y riesgos que quedan (simulación)
+
+Después del 63/63, el MPC final pasó por dos revisores independientes (código y seguridad) y por una batería adversarial: el dron que cae a la deriva hacia el lado del escape, `d_min_h` de tierra = 1.5 m, Δz chico, velocidad inicial hacia el escape y pérdida del dato del otro dron (NaN) a mitad del escape. Se probaron 4 variantes encima del final: compuerta de la v_r, freno radial, A (retener 2 s el feedforward de downwash + v_r lenta cuando vuela un solo dron) y B (freno radial condicionado). **Ninguna mejoró todo sin empeorar algo** (A: dh mínimo con deriva + NaN 0.753 → 0.697 m; B: 10 filas con dh < 1.5 m contra 4), así que el repo se queda con el MPC final tal cual y las variantes no se integraron.
+
+Riesgos que quedan en el final (todo en simulación):
+1. **Pérdida del otro dron a mitad del escape:** se corta el feedforward de downwash (empuje ~12 → 28 N) y el escape puede pasar la pared de 1.5 m hasta **+0.18 m**; con E sin rastreo, hasta +0.13 m. Por eso 9f pide ≥ 0.5 m hasta la pared en la dirección de escape.
+2. **Sobrepaso después del escape:** con Dp 0.05, 0.61-0.67 m (Da 0.10) y 0.94-1.06 m (Da 0.20) más allá del punto de separación de tierra.
+3. **Un solo dron con saltos de consigna ≥ 0.5 m/s:** sobrepasos de 0.2-0.9 m por la v_r (la variante A los bajaba a ~0.01 m, pero no se adoptó).
+4. Fuera de la envolvente probada (Dp 0.10) la posición máxima del escape llega a 1.43-1.49 m.
