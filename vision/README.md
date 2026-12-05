@@ -21,7 +21,7 @@ y de webcam) contra falsos positivos; faltan las fotos reales del laboratorio (�
 
 Los datasets (`datos/`, `%USERPROFILE%\datasets\...`), los pesos (`*.pt`, `*.onnx`), las fotos reales y las corridas (`runs/`)
 **no van a git** (`vision/.gitignore`), salvo el modelo vigente `modelos/mejor.pt` + `mejor.onnx` (+ `mejor.onnx.json`).
-Las métricas (`modelos/metricas*.json`, `modelos/evaluacion_*.json`) sí, menos las de los candidatos (`modelos/*candidato*`).
+Las métricas (`modelos/metricas*.json`, `modelos/evaluacion_*.json`) sí, menos las de los candidatos (`modelos/*candidato*`). La evidencia ligera de las corridas (configuración, curvas por época, matrices de confusión, ejemplos de validación, sin pesos) está en `entrenamiento/` (ver su README).
 
 ## 0. Lo mínimo para el laboratorio (estación web)
 

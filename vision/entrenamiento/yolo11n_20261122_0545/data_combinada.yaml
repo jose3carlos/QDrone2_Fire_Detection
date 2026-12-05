@@ -1,0 +1,10 @@
+# generado por vision/entrenar.py
+train:
+  - C:/Users/ezequ/datasets/qdrone2_vision/sintetico_10k/images/train
+  - C:/Users/ezequ/OneDrive/Escritorio/QDrone2_Deteccion_Tomas_Pemex/vision/datos/sintetico_smoke/images/train
+val:
+  - C:/Users/ezequ/datasets/qdrone2_vision/sintetico_10k/images/val
+  - C:/Users/ezequ/OneDrive/Escritorio/QDrone2_Deteccion_Tomas_Pemex/vision/datos/sintetico_smoke/images/val
+names:
+  0: fuego
+  1: toma

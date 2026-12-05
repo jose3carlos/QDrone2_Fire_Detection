@@ -1,0 +1,43 @@
+{
+  "fecha": "2026-11-22T13:43:41",
+  "run": "C:\\Users\\ezequ\\OneDrive\\Escritorio\\QDrone2_Deteccion_Tomas_Pemex\\vision\\runs\\ft_negativos_v2_20261122",
+  "datos_train": [
+    "C:/Users/ezequ/datasets/qdrone2_vision/sintetico_10k\\images\\train",
+    "C:\\Users\\ezequ\\OneDrive\\Escritorio\\QDrone2_Deteccion_Tomas_Pemex\\vision\\datos\\sintetico_smoke\\images\\train",
+    "C:/Users/ezequ/datasets/qdrone2_vision/coco_negativos\\images\\train",
+    "C:\\Users\\ezequ\\OneDrive\\Escritorio\\QDrone2_Deteccion_Tomas_Pemex\\vision\\runs\\ft_negativos_v2_20261122\\reales_train.txt"
+  ],
+  "datos_val": [
+    "C:/Users/ezequ/datasets/qdrone2_vision/sintetico_10k\\images\\val",
+    "C:\\Users\\ezequ\\OneDrive\\Escritorio\\QDrone2_Deteccion_Tomas_Pemex\\vision\\datos\\sintetico_smoke\\images\\val",
+    "C:/Users/ezequ/datasets/qdrone2_vision/coco_negativos\\images\\val",
+    "C:\\Users\\ezequ\\OneDrive\\Escritorio\\QDrone2_Deteccion_Tomas_Pemex\\vision\\runs\\ft_negativos_v2_20261122\\reales_val.txt"
+  ],
+  "fotos_reales": {
+    "train": 98,
+    "val": 53
+  },
+  "epocas": 25,
+  "imgsz": 640,
+  "batch": 16,
+  "base": "vision/modelos/mejor.pt",
+  "minutos_entrenamiento": 44.2,
+  "mAP50": 0.9945,
+  "mAP50_95": 0.9364,
+  "precision": 0.9946,
+  "recall": 0.9789,
+  "por_clase": {
+    "fuego": {
+      "AP50": 0.9946,
+      "AP50_95": 0.9479,
+      "P": 0.9943,
+      "R": 0.9808
+    },
+    "toma": {
+      "AP50": 0.9945,
+      "AP50_95": 0.925,
+      "P": 0.9949,
+      "R": 0.9771
+    }
+  }
+}

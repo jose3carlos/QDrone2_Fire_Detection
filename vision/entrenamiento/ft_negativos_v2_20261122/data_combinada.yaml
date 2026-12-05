@@ -1,0 +1,14 @@
+# generado por vision/entrenar.py
+train:
+  - C:/Users/ezequ/datasets/qdrone2_vision/sintetico_10k/images/train
+  - C:/Users/ezequ/OneDrive/Escritorio/QDrone2_Deteccion_Tomas_Pemex/vision/datos/sintetico_smoke/images/train
+  - C:/Users/ezequ/datasets/qdrone2_vision/coco_negativos/images/train
+  - C:/Users/ezequ/OneDrive/Escritorio/QDrone2_Deteccion_Tomas_Pemex/vision/runs/ft_negativos_v2_20261122/reales_train.txt
+val:
+  - C:/Users/ezequ/datasets/qdrone2_vision/sintetico_10k/images/val
+  - C:/Users/ezequ/OneDrive/Escritorio/QDrone2_Deteccion_Tomas_Pemex/vision/datos/sintetico_smoke/images/val
+  - C:/Users/ezequ/datasets/qdrone2_vision/coco_negativos/images/val
+  - C:/Users/ezequ/OneDrive/Escritorio/QDrone2_Deteccion_Tomas_Pemex/vision/runs/ft_negativos_v2_20261122/reales_val.txt
+names:
+  0: fuego
+  1: toma
